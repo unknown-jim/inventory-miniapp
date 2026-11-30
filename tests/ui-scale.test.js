@@ -675,6 +675,11 @@ assert.ok(
 // 320px 下保留商品名称的阅读宽度。以 549 万元流水复现时，固定右侧留白加上
 // 不许换行的长金额会把标题挤成逐字竖排。长金额和名称应当能分别占一行。
 const seniorRecordsCss = read('senior/records/records.wxss')
+for (const root of ['pages', 'senior']) {
+  const css = read(root + '/customer-detail/customer-detail.wxss')
+  assert.match(css, /\.sheet\s*\{[^}]*overflow-y:\s*(?:auto|scroll)\b/,
+    root + ' 客户收款／期初弹层在键盘与长名称占用空间时应可滚动至底部操作')
+}
 assert.match(seniorRecordsCss, /\.record-head\s*\{[^}]*flex-wrap:\s*wrap/)
 assert.match(seniorRecordsCss, /\.record-title\s*\{[^}]*flex:\s*1 1 8em/)
 assert.match(seniorRecordsCss, /\.record-amount\s*\{[^}]*overflow-wrap:\s*anywhere/)
