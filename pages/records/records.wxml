@@ -72,6 +72,13 @@
        NO_PAGE_LOADING 名单里有本页，加了会红；那条判据只看 data 块里的字面量，
        所以用组件本身没问题。 -->
   <page-loading wx:if="{{loading && !loaded}}" />
+  <view wx:elif="{{loadErrorText && !loaded}}" class="card empty js-load-error">
+    <view class="empty-title">暂时无法查看流水</view>
+    <view class="muted">{{loadErrorText}}</view>
+    <view wx:if="{{loadErrorRetry}}" class="empty-actions">
+      <button class="btn-primary js-load-error-retry" bindtap="retryList">重试</button>
+    </view>
+  </view>
 
   <!-- 空态。稿 state/empty·流水 11:125（无 CTA），B1 已给 .empty / .empty-title /
        .empty-icon 三个共用类，插画那一条由 B1 交接、粘在本页 wxss 里。 -->
@@ -115,6 +122,10 @@
 
   <!-- 触底 / 手动翻页的三种脚注。稿 loadmore 4:187「没有更多了」。 -->
   <view wx:if="{{loaded && list.length && loading}}" class="foot-note">正在加载…</view>
+  <view wx:elif="{{loaded && loadErrorText}}" class="foot-note">
+    <view>{{loadErrorText}}</view>
+    <button wx:if="{{loadErrorRetry}}" class="btn-ghost load-more" bindtap="retryList">重试加载下一页</button>
+  </view>
   <button
     wx:elif="{{loaded && list.length && hasMore}}"
     class="btn-ghost load-more js-load-more"

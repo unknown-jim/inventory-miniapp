@@ -47,6 +47,13 @@
     </view>
   </view>
   <page-loading wx:if="{{loading && !loaded}}" />
+  <view wx:elif="{{loadErrorText && !loaded}}" class="card empty js-load-error">
+    <view class="empty-title">暂时无法查看流水</view>
+    <view class="muted">{{loadErrorText}}</view>
+    <view wx:if="{{loadErrorRetry}}" class="empty-actions">
+      <button class="btn-primary js-load-error-retry" bindtap="retryList">重试</button>
+    </view>
+  </view>
   <view wx:elif="{{loaded && !list.length}}" class="card empty js-records-empty">
     <view class="empty-icon empty-icon-records"></view>
     <view class="empty-title">还没有流水</view>
@@ -80,6 +87,10 @@
     </view>
   </view>
   <view wx:if="{{loaded && list.length && loading}}" class="foot-note">正在加载…</view>
+  <view wx:elif="{{loaded && loadErrorText}}" class="foot-note">
+    <view>{{loadErrorText}}</view>
+    <button wx:if="{{loadErrorRetry}}" class="btn-ghost load-more" bindtap="retryList">重试加载下一页</button>
+  </view>
   <button
     wx:elif="{{loaded && list.length && hasMore}}"
     class="btn-ghost load-more js-load-more"

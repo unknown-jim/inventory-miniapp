@@ -4,6 +4,7 @@ module.exports = function registerPage(Page) {
   const util = require('../../utils/util')
   const inventory = require('../../utils/inventory')
   const exportPreview = require('../../utils/ledger-export-preview')
+  const messages = require('../../utils/messages')
 
   // 一页 20 条 = RECORD_PAGE_DEFAULT。limit 不传 / 非法（NaN、0、负数）时服务端
   // 一律给缺省 20，超过上限才钳到 100（apply.clampPageLimit）。
@@ -199,6 +200,7 @@ module.exports = function registerPage(Page) {
   Page({
     data: {
       type: 'all',
+      activeTypeLabel: '全部',
       typeOptions: TYPE_OPTIONS,
       windowKey: DEFAULT_WINDOW,
       windowLabel: WINDOW_LABELS[DEFAULT_WINDOW],
@@ -227,6 +229,8 @@ module.exports = function registerPage(Page) {
       hasMore: false,
       loading: false,
       loaded: false,
+      loadErrorText: '',
+      loadErrorRetry: false,
       // 摘要三项。算不出来是 '—'，不是 '0.00'。
       purchaseText: DASH,
       salesText: DASH,
@@ -240,8 +244,33 @@ module.exports = function registerPage(Page) {
       const type = options && options.type
       if (options && options.keyword) this.setData({ keyword: options.keyword })
       if (VALID_TYPES.indexOf(type) >= 0) {
-        this.setData({ type: type })
+        this.selectType(type)
       }
+    },
+
+    selectType(type) {
+      const option = TYPE_OPTIONS.find(item => item.key === type)
+      if (option && type !== this.data.type) {
+        this.setData({ type: option.key, activeTypeLabel: option.label,
+          list: [], visibleList: [], loaded: false, cursor: '', hasMore: false })
+      }
+    },
+
+    clearBookView() {
+      this.exportSession = null
+      this.exportPreviewToken = (this.exportPreviewToken || 0) + 1
+      this.setData({
+        list: [], visibleList: [], cursor: '', loaded: false, hasMore: false,
+        purchaseText: DASH, salesText: DASH, profitText: DASH, aggregatesStale: false,
+        showExport: false, exportBusy: false, exportPreviewTitle: '', exportPreviewLines: [],
+        showRecordSheet: false, showTypes: false
+      })
+    },
+
+    canReadBook() {
+      return !this.waitingReady && !this.readBlocked &&
+        (!this.readyRequest || (this.readyRequest.shopId === store.getShopId() &&
+          this.bookKey === store.getBookKey()))
     },
 
     async onShow() {
@@ -252,14 +281,52 @@ module.exports = function registerPage(Page) {
       // 真机页面上下文里一定有；兜底取 '' 等于「没有带进来的类型」。
       const pendingType = typeof getApp === 'function' ? getApp().consumePendingRecordType() : ''
       const typeChanged = VALID_TYPES.indexOf(pendingType) >= 0 && pendingType !== this.data.type
-      if (typeChanged) this.setData({ type: pendingType })
-      if (!(await store.ready())) return
+      if (typeChanged) this.selectType(pendingType)
+      const ready = store.readyOrFailure()
+      const request = { shopId: store.getShopId() }
+      const changedBook = this.readyRequest && (this.readyRequest.shopId !== request.shopId ||
+        (this.bookKey != null && this.bookKey !== store.getBookKey()))
+      this.readyRequest = request
+      this.waitingReady = true
+      this.reqToken = (this.reqToken || 0) + 1
+      this.sumToken = (this.sumToken || 0) + 1
+      this.loadingLock = false
+      if (changedBook) {
+        this.clearBookView()
+        this.setData({ keyword: '' })
+      }
+      this.setData({ loading: !this.data.loaded, loadErrorText: '', loadErrorRetry: false })
+      const failure = await ready
+      if (this.readyRequest !== request || request.shopId !== store.getShopId()) return
+      this.waitingReady = false
+      this.readBlocked = !!failure
+      if (failure) {
+        this.clearBookView()
+        this.setData({ loading: false, loadErrorText: failure.text, loadErrorRetry: failure.retryable })
+        return
+      }
+      const bookKey = store.getBookKey()
+      if (this.bookKey != null && this.bookKey !== bookKey && !changedBook) {
+        this.clearBookView()
+        this.setData({ keyword: '' })
+      }
+      this.bookKey = bookKey
       this.refreshSummary()
       // 翻到第 5 页 → 点进详情 → 返回，列表被清回第 1 页很难受，所以默认不重来。
       // 但只要改过账就**必须**重来：删掉的那条不能还留在列表里，改过的那条不能
       // 还显示旧金额。dataVersion() 就是这个判据。换了筛选类型同样必须重来。
-      if (!typeChanged && this.data.loaded && this.dataVersion === store.dataVersion()) return
+      if (!typeChanged && this.data.loaded && this.dataVersion === store.dataVersion() &&
+          this.listType === this.data.type && this.listWindow === this.data.windowKey) return
       return this.reload()
+    },
+
+    onUnload() {
+      this.readyRequest = null
+      this.exportSession = null
+      this.readBlocked = true
+      this.reqToken = (this.reqToken || 0) + 1
+      this.sumToken = (this.sumToken || 0) + 1
+      this.exportPreviewToken = (this.exportPreviewToken || 0) + 1
     },
 
     // 当前时间段的 [from, to)。每次现算，不缓存：跨午夜 / 跨月时缓存会过期。
@@ -275,6 +342,9 @@ module.exports = function registerPage(Page) {
     //                依据：docs/cloud-ledger.md「『全部』那一档不调这个 action」。
     // 回包 complete 为假时 totals 是 null，三项一律显示 '—'，**不显示 0**。
     async refreshSummary() {
+      const token = (this.sumToken || 0) + 1
+      this.sumToken = token
+      if (!this.canReadBook()) return
       const stale = store.getAggregatesStale()
       if (this.data.windowKey === 'all') {
         const totals = store.getTotals()
@@ -288,13 +358,11 @@ module.exports = function registerPage(Page) {
       }
       // 摘要请求也要 token：切档切得快时旧回包必须整份丢弃，否则「今日」的数字
       // 会挂在「本月」标签底下 —— 和列表那条 reqToken 是同一个病。
-      const token = (this.sumToken || 0) + 1
-      this.sumToken = token
       this.setData({ purchaseText: DASH, salesText: DASH, profitText: DASH, aggregatesStale: stale })
       const range = this.currentRange()
       try {
         const res = await store.getRecordSummary({ from: range.from, to: range.to })
-        if (token !== this.sumToken) return
+        if (token !== this.sumToken || !this.canReadBook()) return
         if (!res.complete || !res.totals) return
         this.setData({
           purchaseText: '¥' + util.money(res.totals.purchaseAmount),
@@ -309,23 +377,30 @@ module.exports = function registerPage(Page) {
     },
 
     reload() {
+      if (!this.canReadBook()) {
+        if (this.waitingReady) this.setData({ list: [], visibleList: [], loaded: false, cursor: '', hasMore: false })
+        return
+      }
       this.dataVersion = store.dataVersion()
+      this.listType = this.data.type
+      this.listWindow = this.data.windowKey
       // 换筛选 / 重来时换一个 token：在飞的旧响应回来时 token 已经对不上，
       // 整份丢弃。没有这道保护，切类型切得快一点就会把上一个筛选的流水拼进来。
       this.reqToken = (this.reqToken || 0) + 1
       this.loadingLock = false
-      this.setData({ list: [], visibleList: [], cursor: '', hasMore: false, loaded: false })
+      this.setData({ list: [], visibleList: [], cursor: '', hasMore: false, loaded: false,
+        loadErrorText: '', loadErrorRetry: false })
       return this.loadPage(true)
     },
 
     async loadPage(isFirst) {
       // 实例级的锁，**不能用 data.loading**：setData 是异步的，onReachBottom
       // 连发两次时第二次读到的还是旧值，同一页会被请求两遍、列表里出现重复。
-      if (this.loadingLock) return
+      if (this.loadingLock || !this.canReadBook()) return
       if (!isFirst && (!this.data.loaded || !this.data.hasMore)) return
       this.loadingLock = true
       const token = this.reqToken
-      this.setData({ loading: true })
+      this.setData({ loading: true, loadErrorText: '', loadErrorRetry: false })
       const range = this.currentRange()
       const now = Date.now()
       try {
@@ -339,7 +414,7 @@ module.exports = function registerPage(Page) {
           from: range.from,
           to: range.to
         })
-        if (token !== this.reqToken) return
+        if (token !== this.reqToken || !this.canReadBook()) return
         const nextList = this.data.list.concat(res.records.map(function (record) {
           return rowView(record, now)
         }))
@@ -353,7 +428,17 @@ module.exports = function registerPage(Page) {
           loaded: true
         })
       } catch (error) {
-        if (token === this.reqToken) util.showError(error)
+        if (token !== this.reqToken || !this.canReadBook()) return
+        const permanent = messages.isPermanent(error)
+        if (permanent) {
+          this.readBlocked = true
+          this.clearBookView()
+        }
+        this.setData({
+          loadErrorText: permanent ? messages.forStaff(error).text
+            : (isFirst ? '流水没读到，请检查网络后重试。' : '下一页没读到，请重试。'),
+          loadErrorRetry: !permanent
+        })
       } finally {
         // 只有还在飞的那一次才有资格解锁：旧响应回来时新的一轮已经自己重置过锁了
         if (token === this.reqToken) {
@@ -366,7 +451,13 @@ module.exports = function registerPage(Page) {
     // 这两个都把 promise 返回出去：小程序不看返回值，但 tests/store.test.js
     // 要靠它 await 到这一轮请求结束（触底连发、在飞响应丢弃两组用例）
     onReachBottom() {
+      if (this.data.loadErrorText) return
       return this.loadPage(false)
+    },
+
+    retryList() {
+      if (!this.data.loadErrorRetry) return
+      return this.data.loaded ? this.loadPage(false) : this.onShow()
     },
 
     // 手动「加载更多」：和 onReachBottom 走**同一个** loadPage(false)，不复制逻辑。
@@ -388,7 +479,7 @@ module.exports = function registerPage(Page) {
     setType(e) {
       const type = e.currentTarget.dataset.type
       if (type === this.data.type) return
-      this.setData({ type: type })
+      this.selectType(type)
       return this.reload()
     },
 
@@ -401,7 +492,14 @@ module.exports = function registerPage(Page) {
     // ---- 账本导出 sheet（稿 4:872）----
     keepExportSheet() {},
 
+    isExportCurrent(session) {
+      return !!session && this.exportSession === session && session.shopId === store.getShopId() &&
+        session.bookKey === store.getBookKey()
+    },
+
     openExportSheet() {
+      if (!this.canReadBook() || this.data.showExport) return
+      this.exportSession = { shopId: store.getShopId(), bookKey: store.getBookKey() }
       const self = this
       const typeOptions = exportPreview.EXPORT_TYPE_ORDER.map(function (key) {
         return {
@@ -414,6 +512,8 @@ module.exports = function registerPage(Page) {
       typeOptions.unshift({ key: 'all', label: '全部', on: true })
       this.setData({
         showExport: true,
+        exportPreviewTitle: '',
+        exportPreviewLines: [],
         exportWindowKey: 'follow',
         exportTypeOptions: typeOptions,
         exportSelectedTypes: ['all']
@@ -424,10 +524,12 @@ module.exports = function registerPage(Page) {
 
     closeExportSheet() {
       if (this.data.exportBusy) return
+      this.exportSession = null
       this.setData({ showExport: false })
     },
 
     onExportWindow(e) {
+      if (this.data.exportBusy) return
       const key = e.currentTarget.dataset.key
       if (!key || key === this.data.exportWindowKey) return
       const self = this
@@ -437,6 +539,7 @@ module.exports = function registerPage(Page) {
     },
 
     onExportType(e) {
+      if (this.data.exportBusy) return
       const key = e.currentTarget.dataset.key
       if (!key) return
       let selected = (this.data.exportSelectedTypes || []).slice()
@@ -497,7 +600,7 @@ module.exports = function registerPage(Page) {
     },
 
     /** 拉取导出窗口内全部分页流水（limit 100），供分型聚合。 */
-    async fetchExportRecords() {
+    async fetchExportRecords(session) {
       const range = this.exportRangeNow()
       let cursor = ''
       let hasMore = true
@@ -512,6 +615,7 @@ module.exports = function registerPage(Page) {
           from: range.from,
           to: range.to
         })
+        if (!this.isExportCurrent(session)) return null
         const batch = res.records || []
         for (let i = 0; i < batch.length; i++) all.push(batch[i])
         hasMore = !!res.hasMore
@@ -523,12 +627,13 @@ module.exports = function registerPage(Page) {
 
     async refreshExportPreview() {
       if (!this.data.showExport) return
+      const session = this.exportSession
       const token = (this.exportPreviewToken = (this.exportPreviewToken || 0) + 1)
       const windowLabel = this.exportWindowLabelNow()
       const selected = this.data.exportSelectedTypes
       try {
-        const records = await this.fetchExportRecords()
-        if (token !== this.exportPreviewToken) return
+        const records = await this.fetchExportRecords(session)
+        if (token !== this.exportPreviewToken || !this.isExportCurrent(session)) return
         const buckets = exportPreview.aggregateByType(records, selected)
         const lines = exportPreview.previewLines(buckets, function (n) {
           return '¥' + util.money(n)
@@ -539,7 +644,7 @@ module.exports = function registerPage(Page) {
           exportPreviewHint: '生成后再分享或保存'
         })
       } catch (error) {
-        if (token !== this.exportPreviewToken) return
+        if (token !== this.exportPreviewToken || !this.isExportCurrent(session)) return
         util.showError(error)
         this.setData({
           exportPreviewTitle: exportPreview.previewTitle(windowLabel, selected),
@@ -550,10 +655,12 @@ module.exports = function registerPage(Page) {
     },
 
     async onExportShare() {
-      if (this.data.exportBusy) return
+      const session = this.exportSession
+      if (this.data.exportBusy || !this.isExportCurrent(session)) return
       this.setData({ exportBusy: true })
       try {
-        const records = await this.fetchExportRecords()
+        const records = await this.fetchExportRecords(session)
+        if (!this.isExportCurrent(session)) return
         const selected = this.data.exportSelectedTypes
         const windowLabel = this.exportWindowLabelNow()
         const buckets = exportPreview.aggregateByType(records, selected)
@@ -561,7 +668,6 @@ module.exports = function registerPage(Page) {
           return '¥' + util.money(n)
         })
         const text = exportPreview.shareText(windowLabel, selected, lines)
-        const self = this
         await new Promise(function (resolve, reject) {
           wx.setClipboardData({
             data: text,
@@ -569,6 +675,8 @@ module.exports = function registerPage(Page) {
             fail: function (err) { reject(err || new Error('复制失败')) }
           })
         })
+        if (!this.isExportCurrent(session)) return
+        this.exportSession = null
         this.setData({
           exportPreviewTitle: exportPreview.previewTitle(windowLabel, selected),
           exportPreviewLines: lines,
@@ -577,16 +685,19 @@ module.exports = function registerPage(Page) {
         })
         wx.showToast({ title: '已复制，可粘贴分享', icon: 'none' })
       } catch (error) {
+        if (!this.isExportCurrent(session)) return
         this.setData({ exportBusy: false })
         util.showError(error)
       }
     },
 
     async onExportSaveImage() {
-      if (this.data.exportBusy) return
+      const session = this.exportSession
+      if (this.data.exportBusy || !this.isExportCurrent(session)) return
       this.setData({ exportBusy: true })
       try {
-        const records = await this.fetchExportRecords()
+        const records = await this.fetchExportRecords(session)
+        if (!this.isExportCurrent(session)) return
         const selected = this.data.exportSelectedTypes
         const windowLabel = this.exportWindowLabelNow()
         const buckets = exportPreview.aggregateByType(records, selected)
@@ -595,6 +706,7 @@ module.exports = function registerPage(Page) {
         })
         const title = exportPreview.previewTitle(windowLabel, selected)
         const path = await this.renderExportImage(title, lines)
+        if (!this.isExportCurrent(session)) return
         await new Promise(function (resolve, reject) {
           wx.saveImageToPhotosAlbum({
             filePath: path,
@@ -602,9 +714,12 @@ module.exports = function registerPage(Page) {
             fail: function (err) { reject(err || new Error('保存失败')) }
           })
         })
+        if (!this.isExportCurrent(session)) return
+        this.exportSession = null
         this.setData({ showExport: false, exportBusy: false })
         wx.showToast({ title: '已保存到相册', icon: 'none' })
       } catch (error) {
+        if (!this.isExportCurrent(session)) return
         this.setData({ exportBusy: false })
         // 权限拒绝时给一句可读提示
         const msg = (error && (error.errMsg || error.message)) || ''
@@ -678,12 +793,14 @@ module.exports = function registerPage(Page) {
     applyWindow(key) {
       if (WINDOW_KEYS.indexOf(key) < 0) return
       if (key === this.data.windowKey) return
-      this.setData({ windowKey: key, windowLabel: WINDOW_LABELS[key] })
+      this.setData({ windowKey: key, windowLabel: WINDOW_LABELS[key],
+        purchaseText: DASH, salesText: DASH, profitText: DASH })
       this.refreshSummary()
       return this.reload()
     },
 
     openRecordSheet() {
+      if (!this.canReadBook()) return
       this.setData({ showRecordSheet: true })
     },
 
@@ -692,6 +809,7 @@ module.exports = function registerPage(Page) {
     },
 
     onRecordTap(e) {
+      if (!this.canReadBook()) return
       navigation.navigateTo({ url: '/pages/record-edit/record-edit?id=' + e.currentTarget.dataset.id })
     }
   })

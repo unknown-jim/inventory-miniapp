@@ -1,6 +1,7 @@
 module.exports = function registerPage(Page) {
   const store = require('../../utils/store')
   const util = require('../../utils/util')
+  const messages = require('../../utils/messages')
   const confirmDialogUtil = require('../../utils/confirm-dialog')
 
   // 与 pages/shop/shop.js 同一个理由：wx.showModal 的 confirmColor 只吃字面量。
@@ -25,15 +26,33 @@ module.exports = function registerPage(Page) {
       loadErrorRetry: false
     },
 
+    isCurrent(request) {
+      return !!request && this.memberRequest === request && request.shopId === store.getShopId()
+    },
+
     async onShow() {
-      // 上一轮的错误卡先收掉：onShow 每次都跑，留着它会盖在这次取回来的数据上。
-      if (this.data.loadErrorText) this.setData({ loadErrorTitle: '', loadErrorText: '', loadErrorRetry: false })
-      if (!store.isReady()) this.setData({ pageLoading: true })
       // `ready()` 只说「不行」；`readyOrFailure()` 还说为什么 —— 没选店 / 被移出店铺
       // 那一类点重试不会好，对它们写「检查网络后重试」是错的诊断。文案与看板的阻断卡
       // 同源，取舍写在 utils/store.js 的 readyOrFailure 上。报错仍然只报一次：
       // showError 在 store 里已经报过，这里只负责别把屏留成一张空列表。
-      const failure = await store.readyOrFailure()
+      const ready = store.readyOrFailure()
+      const request = { shopId: store.getShopId() }
+      const sameShop = this.memberRequest && this.memberRequest.shopId === request.shopId
+      const draft = sameShop && this.data.members.find(item => item.editing)
+      if (this.memberRequest && !sameShop) {
+        if (this.removeDialog) {
+          this.removeDialog.close()
+          this.removeDialog = null
+        }
+        this.setData({ newOpenid: '', newDisplayName: '' })
+      }
+      this.memberRequest = request
+      this.setData({
+        pageLoading: true, members: [], isOwner: false, openid: '', shopName: '',
+        loadErrorTitle: '', loadErrorText: '', loadErrorRetry: false
+      })
+      const failure = await ready
+      if (!this.isCurrent(request)) return
       if (failure) {
         this.setData({
           pageLoading: false,
@@ -45,7 +64,9 @@ module.exports = function registerPage(Page) {
       }
       try {
         const openid = await store.whoami()
+        if (!this.isCurrent(request)) return
         const res = await store.listMembers()
+        if (!this.isCurrent(request)) return
         const isOwner = res.role === 'owner'
         this.setData({
           pageLoading: false,
@@ -56,6 +77,7 @@ module.exports = function registerPage(Page) {
             const displayName = String(item.displayName || '').trim()
             const isOwnerRole = item.role === 'owner'
             const isMe = item.openid === openid
+            const editing = !!(draft && draft.openid === item.openid && (isOwner || isMe))
             // 稿 15:253 逐字：「称呼可选，留空显示「还没写称呼」，之后随时「改称呼」」。
             // 「还没写称呼」这五个字被 tests/ui-scale.test.js:195 钉着，不许改。
             return Object.assign({}, item, {
@@ -69,15 +91,25 @@ module.exports = function registerPage(Page) {
               // 稿注 4:582 把它写窄成「仅店主」，但同一份稿的 15:253 又不限角色，
               // 两条打架时取与服务端一致的那条（规格 5.7）。
               canEditName: isOwner || isMe,
-              editing: false,
-              editName: displayName
+              editing: editing,
+              editName: editing ? draft.editName : displayName
             })
           })
         })
       } catch (error) {
-        this.setData({ pageLoading: false })
-        util.showError(error)
+        if (!this.isCurrent(request)) return
+        const blocked = messages.isPermanent(error)
+        this.setData({
+          pageLoading: false,
+          loadErrorTitle: blocked ? '暂时无法查看成员' : '成员名单没读到',
+          loadErrorText: blocked ? messages.forStaff(error).text : '请检查网络后重试。',
+          loadErrorRetry: !blocked
+        })
       }
+    },
+
+    onUnload() {
+      this.memberRequest = null
     },
 
     // 错误卡上那枚「重试」。整条 onShow 重走一遍，不另开一条加载路径 —— 另开一条就
@@ -99,13 +131,16 @@ module.exports = function registerPage(Page) {
     // （ledger-core.js:721 / :728），客户端不预判、不在页面里另写一份校验 ——
     // 写了就是第二份实现，而且两份迟早会分叉。
     async addMember() {
+      const request = this.memberRequest
+      if (!this.isCurrent(request) || !this.data.isOwner) return
       try {
         await store.addMember(this.data.newOpenid, '', this.data.newDisplayName)
+        if (!this.isCurrent(request)) return
         this.setData({ newOpenid: '', newDisplayName: '' })
         wx.showToast({ title: '已添加店员', icon: 'success' })
         this.onShow()
       } catch (error) {
-        util.showError(error)
+        if (this.isCurrent(request)) util.showError(error)
       }
     },
 
@@ -142,16 +177,20 @@ module.exports = function registerPage(Page) {
     },
 
     async saveDisplayName(e) {
+      const request = this.memberRequest
       const openid = e.currentTarget.dataset.openid
       const member = this.data.members.find(function (item) {
         return item.openid === openid
       })
+      if (!this.isCurrent(request) || !member || !member.canEditName) return
       try {
-        await store.updateMember(openid, member ? member.editName : '')
+        await store.updateMember(openid, member.editName)
+        if (!this.isCurrent(request)) return
+        this.cancelEditName()
         wx.showToast({ title: '已保存称呼', icon: 'success' })
         this.onShow()
       } catch (error) {
-        util.showError(error)
+        if (this.isCurrent(request)) util.showError(error)
       }
     },
 
@@ -163,20 +202,24 @@ module.exports = function registerPage(Page) {
     // 第二条影响稿上写的是「历史流水里经手人仍显示「小陈」」，这里改成不带名字的说法：
     // 没写称呼的成员会读成「仍显示「还没写称呼」」，而不带名字的句子在所有情况下都成立。
     async removeMember(e) {
+      const request = this.memberRequest
       const openid = e.currentTarget.dataset.openid
       const member = this.data.members.find(function (item) {
         return item.openid === openid
       })
-      const who = (member && member.displayName) || '这位店员'
+      if (!this.isCurrent(request) || !this.data.isOwner || !member || member.isMe) return
+      const who = member.displayName || '这位店员'
       const dlg = this.selectComponent('#confirmDialog')
+      this.removeDialog = dlg
       const res = await dlg.open(confirmDialogUtil.removeMemberOpts(who))
-      if (!res.confirm) return
+      if (!res.confirm || !this.isCurrent(request)) return
       try {
         await store.removeMember(openid)
+        if (!this.isCurrent(request)) return
         wx.showToast({ title: '已移出', icon: 'success' })
         this.onShow()
       } catch (error) {
-        util.showError(error)
+        if (this.isCurrent(request)) util.showError(error)
       }
     }
   })
