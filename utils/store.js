@@ -25,6 +25,7 @@ const PENDING_MIGRATE_KEY = 'inv_pending_migrate'
 // 内存模式的 ledger_records 替身：文档形状和云上一样，带 bookId / sortKey
 const MEMORY_RECORDS_KEY = 'inv_record_docs'
 const MEMORY_BOOK_KEY = 'inv_book_id'
+const MEMORY_LAST_RECORD_KEY = 'inv_last_record_at'
 const MEMORY_ACCOUNTS_KEY = 'inv_accounts'
 const MEMORY_AGGREGATE_KEY = 'inv_aggregate'
 const MIGRATED_KEY = 'inv_local_migrated'
@@ -522,6 +523,7 @@ function applyRecordWrites(store, writes) {
 function resetMemoryBook(bookId) {
   writeRecordDocs([])
   wx.setStorageSync(MEMORY_BOOK_KEY, bookId || '')
+  wx.removeStorageSync(MEMORY_LAST_RECORD_KEY)
   wx.setStorageSync(MEMORY_ACCOUNTS_KEY, {})
   wx.setStorageSync(MEMORY_AGGREGATE_KEY, inventory.emptyTerms())
 }
@@ -535,6 +537,7 @@ function memoryLedger() {
     categories: readList(KEYS.categories),
     revision: wx.getStorageSync(REVISION_KEY) || 0,
     bookId: memoryBookId(),
+    lastRecordAt: Number(wx.getStorageSync(MEMORY_LAST_RECORD_KEY)) || undefined,
     recordsMigratedAt: 1,
     accounts: wx.getStorageSync(MEMORY_ACCOUNTS_KEY) || {},
     aggregate: wx.getStorageSync(MEMORY_AGGREGATE_KEY) || inventory.emptyTerms(),
@@ -622,7 +625,7 @@ async function memoryMutate(action, payload) {
       snapshot: archive.length ? archive[archive.length - 1] : null
     })
   }
-  const loaded = await apply.prepareMutation(memoryRecordStore(ledger.bookId), action, payload)
+  const loaded = await apply.prepareMutation(memoryRecordStore(ledger.bookId), action, payload, ledger)
   const applied = apply.applyMutation(ledger, action, payload, Date.now(), uid, loaded)
   if (applied.result && applied.result.clearSnapshot) {
     writeArchive(readArchive().concat([applied.result.clearSnapshot]))
@@ -631,6 +634,8 @@ async function memoryMutate(action, payload) {
   // loadSeed / clearAll 会换账套，写进去的必须是「改后」的那一本
   applyRecordWrites(memoryRecordStore(applied.ledger.bookId), applied.recordWrites)
   wx.setStorageSync(MEMORY_BOOK_KEY, applied.ledger.bookId || '')
+  if (applied.ledger.lastRecordAt != null) wx.setStorageSync(MEMORY_LAST_RECORD_KEY, applied.ledger.lastRecordAt)
+  else wx.removeStorageSync(MEMORY_LAST_RECORD_KEY)
   wx.setStorageSync(MEMORY_ACCOUNTS_KEY, applied.ledger.accounts || {})
   wx.setStorageSync(MEMORY_AGGREGATE_KEY, applied.ledger.aggregate || inventory.emptyTerms())
   if (receiptKey) wx.setStorageSync(receiptKey, { signature: signature, result: applied.result })
@@ -1021,7 +1026,19 @@ function getCategory(id) {
   }) || null
 }
 
-async function sendMutation(action, payload, shopId) {
+let memoryWriteQueue = Promise.resolve()
+function sendMutation(action, payload, shopId) {
+  if (!isMemoryMode()) return sendAndSettleMutation(action, payload, shopId)
+  // 内存替身同样串行到落盘为止；下一笔必须看见前一笔的库存、时间与回执。
+  const pending = memoryWriteQueue.then(function () {
+    if (getShopId() !== shopId) throw new Error('店铺已变更，请重新核对后提交')
+    return sendAndSettleMutation(action, payload, shopId)
+  })
+  memoryWriteQueue = pending.catch(function () {})
+  return pending
+}
+
+async function sendAndSettleMutation(action, payload, shopId) {
   showBusy()
   let res
   try {

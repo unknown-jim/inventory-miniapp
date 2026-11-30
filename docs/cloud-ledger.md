@@ -59,7 +59,8 @@
     4. `bookId` ASC, `saleOrderId` ASC, `sortKey` ASC —— 查一张销售单的退货（整体重算用）
     5. `bookId` ASC, `type` ASC, `productId` ASC, `skuId` ASC, `sortKey` DESC —— `latestPurchases`
     6. `shopId` ASC —— `purgeByShop`（删店之后按 `shopId` 分批清流水，见下面「删除店铺」）。**本文件里唯一不带 `bookId` 前缀的查询**：一家店的流水可能散在好几个账套里（当前账套、`newBook` 换掉的旧账套、`mode:'snapshots'` 转出来的 `clr-` 快照账套），账本文档一删就没人拿得到那些 `bookId`，`shopId` 是唯一还认得出它们的字段
-    7. `bookId` ASC, `stockKeys` ASC, `sortKey` DESC。`stockKeys` 由各行商品生成，进货单还包含每个入库位置。改单和撤销按商品重放后续库存变动，按位置查最近进价时同时读旧单头索引。老单无需补写字段。
+    7. `bookId` ASC, `stockKeys` ASC, `sortKey` DESC。`stockKeys` 由各行商品生成，进货单还包含每个入库位置。改单和撤销按商品重放后续库存变动，按位置查最近进价时同时读旧单头索引。老单无需补写字段。部署脚本等待索引签名出现在 Describe 结果，并完成同形的只读查询，再替换云函数。
+- 新增流水的 `createdAt` 在写账本的事务内分配，至少比上一张单多一毫秒。账本用 `lastRecordAt` 记住上一次分配值，旧账在第一次新建流水时从当前账套的 `bookId/sortKey` 索引取起点。修改和撤销沿用原单顺序，历史同毫秒的旧单保留原时间。
 - 商品图：图片二进制放云开发存储，商品记录只存 fileID（`shops/{shopId}/products/` 前缀），不进 `ledgers` 文档、不通过 `ledger` 云函数传输。上传、权限、前缀校验、清理边界和容量口径见下面「商品图与云存储」。
 
 建店、加成员、选店、店主删店在低频页，不进 tab，不挂全局组件。店铺页按有没有店分流：没店只展示创建和复制身份，有店后才展示本店、切换、账本和删除。tab 仍留主包。`lazyCodeLoading` 保持开启。`cloudfunctions/` 不进小程序包。

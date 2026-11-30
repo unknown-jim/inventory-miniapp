@@ -34,6 +34,12 @@ const HEAD_STOCK_TYPES = ['in', 'convert', 'adjust_in', 'adjust_out']
 // 2b-1 起住在 ledger_records 集合里（版本 2）。emptyLedger 盖这个章 ——
 // 新建的账本出生就是集合形态，不需要迁移，recordsPending 见了它直接放行。
 const RECORDS_SCHEMA = 2
+const CREATE_RECORD_ACTIONS = ['addPurchase', 'addSale', 'addReturn', 'addConvert', 'addProcess',
+  'addAdjust', 'addPayment', 'addOpening']
+
+function needsRecordClock(ledger, action) {
+  return ledger && ledger.lastRecordAt == null && CREATE_RECORD_ACTIONS.indexOf(action) >= 0
+}
 
 function emptyLedger() {
   return {
@@ -522,6 +528,7 @@ function snapshotLists(ledger, now) {
   // 2b-3 起新代码不再生产 ledger.records，所以这里只有老文档才走得进来；
   // 而快照里那份 records 的存废是**另一项**（「快照双份存储的终止」），
   // 2b-3 一个字都没动它的语义。
+  if (ledger && ledger.lastRecordAt != null) snapshot.lastRecordAt = ledger.lastRecordAt
   const legacy = (ledger && ledger.records) || []
   if (legacy.length) {
     snapshot.records = cloneList(legacy)
@@ -745,8 +752,13 @@ async function fetchNeeded(store, need, loaded) {
   return loaded
 }
 
-async function prepareMutation(store, action, payload) {
+async function prepareMutation(store, action, payload, ledger) {
   let loaded = emptyLoaded()
+  // 首次写旧账时用已有的 bookId/sortKey 索引取最新一张。该读与分配时间同在记账事务内。
+  if (needsRecordClock(ledger, action)) {
+    const latest = await store.page({ limit: 1 })
+    loaded.latestRecordAt = latest.records.length ? latest.records[0].createdAt : 0
+  }
   loaded = await fetchNeeded(store, recordsNeeded(action, payload, null), loaded)
   loaded = await fetchNeeded(store, recordsNeeded(action, payload, loaded), loaded)
   return loaded
@@ -763,6 +775,13 @@ function applyMutation(ledger, action, payload, now, nextId, loaded) {
   const loadedSaleReturns = loaded.saleReturns || []
 
   const next = listsOf(ledger)
+  if (ledger && ledger.lastRecordAt != null) next.lastRecordAt = ledger.lastRecordAt
+  if (CREATE_RECORD_ACTIONS.indexOf(action) >= 0) {
+    // 先开始的请求可能后提交；库存按已提交顺序变动，重放时必须沿用同一个全序。
+    const lastRecordAt = next.lastRecordAt == null ? loaded.latestRecordAt : next.lastRecordAt
+    now = Math.max(now, inventory.toNumber(lastRecordAt) + 1)
+    next.lastRecordAt = now
+  }
   next.clearSnapshots = cloneList(ledger && ledger.clearSnapshots)
   next.lastRestoredClearAt = (ledger && ledger.lastRestoredClearAt) || 0
   // 迁移用的字段原样带过去，记账不该把它们抹掉：
@@ -832,6 +851,9 @@ function applyMutation(ledger, action, payload, now, nextId, loaded) {
   // 「清空」翻转成「凭空塞回一个空数组」，正好把这次要删的字段又生产出来。
   function switchBook(records) {
     next.bookId = nextId()
+    next.lastRecordAt = (records || []).reduce(function (last, record) {
+      return Math.max(last, inventory.toNumber(record.createdAt))
+    }, 0)
     next.accounts = inventory.foldAccountTerms(records)
     next.aggregate = inventory.foldTotalTerms(records)
     ;(records || []).forEach(function (record) {
@@ -1184,6 +1206,8 @@ function applyMutation(ledger, action, payload, now, nextId, loaded) {
     // next 来自 listsOf()，没有 records 键，再赋值就是凭空塞回一个空数组。
     // 指针指回封存时的账套，流水一条没动过，所以聚合原样取回即可，不用重算
     next.bookId = String(snapshot.bookId)
+    if (snapshot.lastRecordAt != null) next.lastRecordAt = snapshot.lastRecordAt
+    else delete next.lastRecordAt
     next.accounts = cloneAccounts(snapshot.accounts)
     next.aggregate = cloneTerms(snapshot.aggregate)
     next.lastRestoredClearAt = latest.savedAt
@@ -1208,6 +1232,7 @@ function applyMutation(ledger, action, payload, now, nextId, loaded) {
 
 module.exports = {
   MUTATIONS: MUTATIONS,
+  needsRecordClock: needsRecordClock,
   RECORDS_SCHEMA: RECORDS_SCHEMA,
   RECORD_PAGE_DEFAULT: RECORD_PAGE_DEFAULT,
   RECORD_PAGE_LIMIT: RECORD_PAGE_LIMIT,

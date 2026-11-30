@@ -120,6 +120,17 @@ async function resolveDb(wx) {
   return { envId: ENV_ID, region: region, tag: tag }
 }
 
+async function beforeDeadline(promise, deadline) {
+  let timer
+  try {
+    return await Promise.race([promise, new Promise(function (resolve, reject) {
+      timer = setTimeout(function () { reject(new Error('库存索引就绪检查超时')) }, Math.max(0, deadline - Date.now()))
+    })])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 async function ensureIndexes(api, opts) {
   const region = opts.region
   const tag = opts.tag
@@ -132,10 +143,6 @@ async function ensureIndexes(api, opts) {
   })
   const existing = described.indexes || []
   const missing = missingIndexes(existing, wanted)
-  if (!missing.length) {
-    console.log('indexes already present', tableName, existing.length)
-    return { created: [], skipped: wanted.length, existing: existing }
-  }
   for (let i = 0; i < missing.length; i++) {
     const item = missing[i]
     await api.flexdbUpdateTable({
@@ -152,9 +159,35 @@ async function ensureIndexes(api, opts) {
         }
       ]
     })
-    console.log('created index', tableName, item.indexName, keysSignature(item.keys))
+    console.log('requested index', tableName, item.indexName, keysSignature(item.keys))
   }
-  return { created: missing, skipped: wanted.length - missing.length, existing: existing }
+  // UpdateTable 返回只表示接单。Describe 没有 ready 字段，先看键签名，再走线上同形查询。
+  const deadline = Date.now() + (opts.timeoutMs == null ? 120000 : opts.timeoutMs)
+  for (;;) {
+    try {
+      const state = await beforeDeadline(api.flexdbDescribeTable({
+        region: region, tag: tag, tableName: tableName
+      }), deadline)
+      const pending = missingIndexes(state.indexes, wanted)
+      if (pending.length) throw new Error('索引未就绪：' + pending.map(function (item) { return item.indexName }).join(', '))
+      if (wanted.some(function (index) { return index.indexName === 'bookId_stockKeys_sortKey' })) {
+        const probe = await beforeDeadline(api.flexdbQuery({
+          region: region, tag: tag, tableName: tableName, mgoLimit: 1,
+          mgoQuery: JSON.stringify({
+            bookId: '__index_readiness_probe__', stockKeys: { $in: ['__unused_key__'] }, sortKey: { $lt: 'z' }
+          }),
+          mgoSort: JSON.stringify([{ key: 'sortKey', direction: -1 }])
+        }), deadline)
+        if (!probe || !Array.isArray(probe.data)) throw new Error('库存索引查询未返回结果')
+      }
+      console.log('indexes ready', tableName, wanted.length)
+      return { created: missing, skipped: wanted.length - missing.length, existing: state.indexes }
+    } catch (error) {
+      if (Date.now() >= deadline) throw error
+      const delay = Math.min(opts.intervalMs == null ? 1500 : opts.intervalMs, deadline - Date.now())
+      await new Promise(function (resolve) { setTimeout(resolve, delay) })
+    }
+  }
 }
 
 async function main() {

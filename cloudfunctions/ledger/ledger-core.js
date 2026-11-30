@@ -1186,7 +1186,7 @@ async function dispatchAction(input) {
     current = adopted.ledger
     const store = records.recordStore(tx.recordsCtx(), current.bookId, shopId)
     // 两轮收敛：先按 payload 捞，再按捞到的记录捞它牵连的销售单 / 进货候选
-    const loaded = await apply.prepareMutation(store, action, payload)
+    const loaded = await apply.prepareMutation(store, action, payload, current)
     if (submissions.isExtended(action, payload, loaded.byId[String(payload.id || '')])) {
       if (!(apiVersion >= 3)) throw new Error('请更新小程序以操作此单据')
       if (!await tx.inventoryExtensionsEnabled(shopId)) throw new Error('本店尚未开放这项库存操作')

@@ -24,7 +24,7 @@ function grid(book, id) {
 
 function product(book, id) { return book.ledger.products.find(function (item) { return item.id === id }) }
 
-function process(book, qty, time) {
+function processIntoWhite(book, qty, time) {
   return book.mutate('addProcess', { productId: 'cloth', toSkuId: 'white', qty: qty }, time).record
 }
 
@@ -60,7 +60,7 @@ async function run() {
   assert.strictEqual(product(book, 'milk').costPrice, 3)
   assert.strictEqual(product(book, 'cloth').stock, 30)
 
-  const processed = process(book, 10, 2000)
+  const processed = processIntoWhite(book, 10, 2000)
   assert.strictEqual(processed.convertKind, 'process')
   assert.deepStrictEqual(grid(book, 'white'), [20, 150])
   assert.strictEqual(inventory.summarizeRecords(book.records()).purchaseAmount, 0)
@@ -68,7 +68,7 @@ async function run() {
   assert.deepStrictEqual(grid(book, 'white'), [10, 100])
   assert.deepStrictEqual(grid(book, 'pool'), [20, 200])
 
-  const move = process(book, 10, 2100)
+  const move = processIntoWhite(book, 10, 2100)
   const sale = book.mutate('addSale', { items: [
     { productId: 'cloth', skuId: 'white', qty: 5, unitPrice: 240 }
   ] }, 2200).order
@@ -82,11 +82,11 @@ async function run() {
   book.mutate('deleteRecord', { id: move.id }, 2500)
   assert.deepStrictEqual(grid(book, 'white'), [2, 100])
   assert.deepStrictEqual(grid(book, 'grey'), [3, 100])
-  assert.throws(function () { process(book, 21, 2600) }, /库存不足/)
+  assert.throws(function () { processIntoWhite(book, 21, 2600) }, /库存不足/)
   assert.throws(function () { book.mutate('addProcess', { productId: 'cloth', toSkuId: 'pool', qty: 1 }, 2700) }, /成品/)
 
   const old = fixture()
-  const before = process(old, 10, 500)
+  const before = processIntoWhite(old, 10, 500)
   old.mutate('addPurchase', { productId: 'cloth', qty: 1, unitPrice: 80 }, 600)
   old.mutate('addPurchase', { items: [rows[1]] }, 700)
   old.mutate('deleteRecord', { id: before.id }, 800)
@@ -99,7 +99,7 @@ async function run() {
   const prior = { id: 'prior', type: 'in', createdAt: 90, amount: 1000,
     lines: [Object.assign({}, legacyLine, { lineId: 'prior', amount: 1000, unitPrice: 100, costPrice: 100 })] }
   legacyBook.seed([prior, oldReceipt], fixture().ledger)
-  const afterLegacy = process(legacyBook, 10, 200)
+  const afterLegacy = processIntoWhite(legacyBook, 10, 200)
   legacyBook.mutate('updateRecord', { id: oldReceipt.id, qty: 10, unitPrice: 80 }, 300)
   assert.deepStrictEqual(grid(legacyBook, 'pool'), [10, 80])
   assert.deepStrictEqual(grid(legacyBook, 'white'), [20, 90])
@@ -108,12 +108,42 @@ async function run() {
   assert.deepStrictEqual(grid(legacyBook, 'pool'), [0, 100])
   assert.deepStrictEqual(grid(legacyBook, 'white'), [20, 100])
 
+  const clockless = fixture().seed([prior, oldReceipt], fixture().ledger)
+  const firstNew = processIntoWhite(clockless, 1, 80)
+  assert.strictEqual(firstNew.createdAt, 101, '第一次写旧账必须先读集合里的最新时间')
+  clockless.mutate('clearAll', {}, 150)
+  clockless.mutate('restoreCleared', {}, 151)
+  assert.strictEqual(processIntoWhite(clockless, 1, 81).createdAt, 102)
+
   const used = fixture()
-  const fullyUsed = process(used, 20, 100)
+  const fullyUsed = processIntoWhite(used, 20, 100)
   used.mutate('addSale', { items: [{ productId: 'cloth', skuId: 'white', qty: 30, unitPrice: 250 }] }, 110)
   const usedState = JSON.stringify(used.lists())
   assert.throws(function () { used.mutate('deleteRecord', { id: fullyUsed.id }, 120) }, /库存不足/)
   assert.strictEqual(JSON.stringify(used.lists()), usedState)
+
+  const short = fixture()
+  short.mutate('addPurchase', { items: [{ productId: 'cloth', skuId: 'grey', target: 'sku', qty: 10, unitPrice: 300 }] }, 90)
+  const consumed = processIntoWhite(short, 10, 100)
+  short.mutate('addSale', { items: [{ productId: 'cloth', skuId: 'white', qty: 15, unitPrice: 320 }] }, 110)
+  short.mutate('addConvert', { productId: 'cloth', fromSkuId: 'grey', toSkuId: 'white', qty: 10 }, 120)
+  const snapshot = JSON.stringify(short.lists())
+  assert.throws(function () { short.mutate('deleteRecord', { id: consumed.id }, 130) }, /库存不足/)
+  assert.throws(function () { short.mutate('updateRecord', { id: consumed.id, qty: 1 }, 132) }, /库存不足/)
+  assert.strictEqual(JSON.stringify(short.lists()), snapshot)
+
+  for (const earlyStart of [150, 200]) {
+    const concurrent = fixture()
+    concurrent.ledger.skus[0].costPrice = 100
+    const receipt = concurrent.mutate('addPurchase', { items: [{
+      productId: 'cloth', target: 'blank', qty: 10, unitPrice: 200
+    }] }, 200).record
+    const converted = processIntoWhite(concurrent, 10, earlyStart)
+    assert.ok(converted.createdAt > receipt.createdAt)
+    concurrent.mutate('deleteRecord', { id: receipt.id }, 250)
+    assert.deepStrictEqual(grid(concurrent, 'white'), [20, 100])
+    assert.strictEqual(concurrent.records()[0].lines[0].costPrice, 100)
+  }
 
   // 无库存索引和成本快照的旧进货，和新版非首行进货混放在同一账套。
   const bag = {}

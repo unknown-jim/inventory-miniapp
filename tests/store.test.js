@@ -1342,7 +1342,14 @@ require.cache[require.resolve('../utils/cloud-config')].exports = {
     await page.onShow()
     assert.ok(page.data.list.length > 0)
     // 「全部 N」汇总条被 7a 稿裁掉了，page.data 上已经没有 count 字段；
-    // store.getTotals().count 已经在上面 1203 行独立验过。
+    // 两个不同的确认动作同时抵达内存账，也要串行完成库存、进价、流水和回执。
+    const plain = store.getProducts().find(function (item) { return !inventory.productHasSpecs(item) })
+    const concurrentReceipts = await Promise.all([2, 3].map(function (qty) {
+      return store.addPurchase({ productId: plain.id, qty: qty, unitPrice: qty + 5 })
+    }))
+    assert.ok(concurrentReceipts[0].createdAt < concurrentReceipts[1].createdAt)
+    assert.strictEqual(store.getProduct(plain.id).stock, plain.stock + 5)
+    assert.strictEqual(store.getProduct(plain.id).costPrice, 8)
   }
 
   // -------------------------------------------------------------------------

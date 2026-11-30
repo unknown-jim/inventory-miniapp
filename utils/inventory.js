@@ -2720,15 +2720,20 @@ function reviseStockHistory(products, skus, records, existing, replacement, now)
     } else {
       // 商品编辑可直接改格子的存量或进价。这次直接设置是独立操作，要在两份账上保留。
       if (stock != null && cell.original.stock !== stock) {
-        cell.revised.stock = round2(cell.revised.stock + stock - cell.original.stock)
+        cell.revised.stock = checkedStock(cell.revised.stock + stock - cell.original.stock)
         cell.original.stock = stock
       }
       if (cost != null && cell.original.cost !== cost) cell.revised.cost = cell.original.cost = cost
     }
     return cell
   }
+  function checkedStock(value) {
+    const stock = round2(value)
+    if (stock < 0) throw new Error('库存不足，请先核对后续出入库')
+    return stock
+  }
   function move(position, qty, unitCost) {
-    const stock = round2(position.stock + qty)
+    const stock = checkedStock(position.stock + qty)
     if (qty > 0 && unitCost != null && stock > 0) {
       position.cost = round2((position.stock * position.cost + qty * unitCost) / stock)
     }

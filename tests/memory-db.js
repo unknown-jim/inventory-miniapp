@@ -546,6 +546,10 @@ MemoryBook.prototype.mutate = function (action, payload, now) {
   const store = this.storeFor(this.ledger.bookId)
   let mutationPayload = payload || {}
   const loaded = prepareSync(store, action, mutationPayload)
+  if (apply.needsRecordClock(this.ledger, action)) {
+    const latest = store.all()[0]
+    loaded.latestRecordAt = latest ? latest.createdAt : 0
+  }
   if (action === 'restoreCleared') {
     const meta = apply.latestClearMeta(this.ledger)
     mutationPayload = Object.assign({}, mutationPayload, {
