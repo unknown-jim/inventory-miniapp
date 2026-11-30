@@ -24,7 +24,7 @@
     <view class="card senior-menu">
       <button bindtap="goStockTake">盘点这个商品 <text>›</text></button>
       <button bindtap="goAdjust">调整库存件数 <text>›</text></button>
-      <button wx:if="{{canProcess}}" bindtap="goProcess">提前加工 <text>›</text></button>
+      <button class="js-detail-process" wx:if="{{canProcess}}" bindtap="goProcess">提前加工 <text>›</text></button>
       <button wx:if="{{hasSpecs}}" bindtap="goConvert">成品换规格 <text>›</text></button>
     </view>
     <view class="senior-section">库存明细</view>

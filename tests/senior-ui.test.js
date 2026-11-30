@@ -57,6 +57,7 @@ assert.strictEqual(navigation.mode(), 'senior')
 assert.strictEqual(calls.pop().url, '/senior/index/index')
 navigation.standardPage('product-detail')({ onLoad() { throw Error('有偏好时应打开大字页面') } })
 registered.onLoad({ id: '货/1' })
+registered.onReady()
 assert.strictEqual(calls.pop().url, '/senior/product-detail/product-detail?id=' + encodeURIComponent('货/1'))
 pages = [{ route: 'senior/products/products' }]
 navigation.navigateTo({ url: '/pages/product-detail/product-detail?id=1' })
@@ -70,6 +71,27 @@ global.Component = obj => { review = obj }
 require('../senior/components/book-review/index')
 const dialog = Object.assign({ data: {}, setData(p) { Object.assign(this.data, p) } }, review.methods)
 async function verifyReview() {
+  let attemptCount = 0
+  const navigationFinished = new Promise(resolve => {
+    wx.reLaunch = opts => {
+      attemptCount++
+      if (attemptCount === 1) return opts.fail({ errMsg: 'reLaunch:fail timeout' })
+      assert.strictEqual(navigation.mode(), 'senior')
+      opts.success()
+      resolve()
+    }
+  })
+  navigation.openVersion('senior')
+  assert.strictEqual(prefs.get('inventory_display_mode'), 'standard')
+  await navigationFinished
+  assert.strictEqual(attemptCount, 2)
+  assert.strictEqual(prefs.get('inventory_display_mode'), 'senior')
+  wx.reLaunch = opts => opts.fail({ errMsg: 'reLaunch:fail permission denied' })
+  let failureText = ''
+  wx.showToast = opts => { failureText = opts.title }
+  navigation.openVersion('standard')
+  assert.strictEqual(navigation.mode(), 'senior')
+  assert.ok(failureText.includes('切换未完成'))
   const first = dialog.review('核对销售单', ['应收 352', '实收 268', '欠款 84'])
   assert.strictEqual(await dialog.review('重复打开', []), false)
   dialog.edit()

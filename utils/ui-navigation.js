@@ -38,24 +38,45 @@ function switchTab(options) {
   return wx.reLaunch(Object.assign({}, options, { url: destination(options.url, true) }))
 }
 
+// 页面转场中微信可能返回 reLaunch:fail timeout。只在原页面仍处于栈顶时重试一次。
+function launchVersionPage(url, success, fail) {
+  const pages = stack()
+  const origin = pages[pages.length - 1]
+  function attempt(retried) {
+    wx.reLaunch({
+      url: url,
+      success: success,
+      fail(error) {
+        if (retried || !/timeout/i.test(String(error && error.errMsg))) return fail()
+        setTimeout(function () {
+          const current = stack()
+          const top = current[current.length - 1]
+          if (top && top.route === url.split('?')[0].slice(1)) return success()
+          if (top !== origin) return fail()
+          attempt(true)
+        }, 500)
+      }
+    })
+  }
+  attempt(false)
+}
+
 function openVersion(next) {
   if (switchingTo || next === mode()) return
   function open() {
     switchingTo = next
-    wx.reLaunch({
-      url: destination('/pages/index/index', next === 'senior'),
-      success() {
-        try {
-          wx.setStorageSync(MODE_KEY, next)
-          wx.setStorageSync(SEEN_KEY, true)
-        } catch (error) {
-          wx.showToast({ title: '本机未能记住此次选择', icon: 'none' })
-        }
-      },
-      fail() {
-        wx.showToast({ title: '切换未完成，请重试', icon: 'none' })
-      },
-      complete() { switchingTo = '' }
+    launchVersionPage(destination('/pages/index/index', next === 'senior'), function () {
+      try {
+        wx.setStorageSync(MODE_KEY, next)
+        wx.setStorageSync(SEEN_KEY, true)
+      } catch (error) {
+        wx.showToast({ title: '本机未能记住此次选择', icon: 'none' })
+      } finally {
+        switchingTo = ''
+      }
+    }, function () {
+      switchingTo = ''
+      wx.showToast({ title: '切换未完成，请再点一次切换', icon: 'none' })
     })
   }
   const unsaved = stack().some(function (page) {
@@ -75,6 +96,7 @@ function openVersion(next) {
 function standardPage(name) {
   return function (definition) {
     const load = definition.onLoad
+    const ready = definition.onReady
     const show = definition.onShow
     const hide = definition.onHide
     const unload = definition.onUnload
@@ -84,18 +106,21 @@ function standardPage(name) {
         const params = Object.keys(query || {}).map(function (key) {
           return encodeURIComponent(key) + '=' + encodeURIComponent(query[key])
         }).join('&')
-        wx.reLaunch({
-          url: '/senior/' + name + '/' + name + (params ? '?' + params : ''),
-          fail: () => {
-            this._openingPreferred = false
-            if (load) load.call(this, query)
-            if (show) show.call(this)
-            wx.showToast({ title: '大字版未能打开，请在店铺设置重试', icon: 'none' })
-          }
-        })
+        this._preferredUrl = '/senior/' + name + '/' + name + (params ? '?' + params : '')
+        this._preferredQuery = query
       } else if (load) {
         return load.call(this, query)
       }
+    }
+    definition.onReady = function () {
+      if (!this._openingPreferred) { if (ready) return ready.call(this); return }
+      launchVersionPage(this._preferredUrl, function () {}, () => {
+        this._openingPreferred = false
+        if (load) load.call(this, this._preferredQuery)
+        if (show) show.call(this)
+        if (ready) ready.call(this)
+        wx.showToast({ title: '大字版未能打开，请在店铺设置重试', icon: 'none' })
+      })
     }
     definition.onShow = function () {
       if (this._openingPreferred) return
