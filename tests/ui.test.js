@@ -2683,6 +2683,7 @@ async function readRecords(miniProgram) {
       return {
         id: doc.id,
         type: doc.type,
+        convertKind: doc.convertKind,
         amount: Number(doc.amount) || 0,
         // paidAmount 缺失和 0 是两回事（settledAmount 的六格分支就靠它分叉），
         // 所以别用 || 0 抹平。
@@ -3890,7 +3891,7 @@ async function run() {
       ['senior', runSeniorMode],
       ['senior-stock', function (mp) {
         return require('./ui-stock-extensions')(mp, {
-          goto, waitFor, tap, waitPageReady, waitForPage, tapInSheet, typeInSheet, typeInto, tapConfirmOk, goBackTo
+          goto, waitFor, tap, waitPageReady, waitForPage, tapInSheet, typeInSheet, typeInto, tapConfirmOk, readRecords
         })
       }],
       ['clear', runNativeClearModal],

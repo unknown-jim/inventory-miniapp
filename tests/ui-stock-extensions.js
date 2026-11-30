@@ -5,10 +5,11 @@ module.exports = async function runStockExtensions(mp, h) {
   async function readBook() {
     const result = await mp.evaluate(function () {
       return { memory: wx.getStorageSync('inv_test_memory_ledger'), shop: wx.getStorageSync('inv_shop_id'),
-        products: wx.getStorageSync('inv_products'), skus: wx.getStorageSync('inv_skus'), records: wx.getStorageSync('inv_records') }
+        products: wx.getStorageSync('inv_products'), skus: wx.getStorageSync('inv_skus') }
     })
     assert.strictEqual(result.memory, true, '库存专项只在内存账运行')
     assert.strictEqual(result.shop, 'ui-test-shop', '只在专项测试店写入')
+    result.records = await h.readRecords(mp)
     return result
   }
 
@@ -69,17 +70,23 @@ module.exports = async function runStockExtensions(mp, h) {
   const purchaseId = (await panel.data()).recordId
   await h.tapInSheet(panel, '.js-batch-open-record')
   const detail = await h.waitForPage(mp, 'pages/record-edit/record-edit', '标准进货流水')
-  await h.waitFor(detail, async function () { return (await detail.data()).lines.length === 2 }, '两行明细可见')
+  await h.waitFor(detail, async function () { return (await detail.$$('.line-title')).length === 2 }, '进货详情显示两行商品')
   const names = await detail.$$('.line-title')
-  assert.strictEqual(await names[1].text(), hoodie.name)
+  assert.deepStrictEqual(await Promise.all(names.map(function (name) { return name.text() })), [plain.name, hoodie.name])
   await h.tap(detail, '.js-edit')
+  await h.waitFor(detail, async function () { return (await detail.$$('.js-line-qty')).length === 2 }, '进货编辑显示两行数量输入框')
   const qtyInputs = await detail.$$('.js-line-qty')
-  assert.strictEqual(qtyInputs.length, 2)
+  const quantities = await Promise.all(qtyInputs.map(function (input) { return input.value() }))
+  assert.deepStrictEqual(quantities.map(Number), [1, 2], '两个数量输入框显示原进货件数')
   await qtyInputs[1].input('3')
-  await h.waitFor(detail, async function () { return (await detail.data()).amountText === '144.00' }, '逐行改价改量重算')
+  await h.waitFor(detail, async function () {
+    const total = await detail.$('.form-card .total')
+    return total && (await total.text()) === '本单进货金额 ¥144.00'
+  }, '修改第二行数量后显示重算的进货金额')
   await h.tap(detail, '.js-save')
   await h.waitForPage(mp, 'pages/purchase/purchase', '保存修改')
   const changed = (await readBook()).records.find(function (r) { return r.id === purchaseId })
+  assert.ok(changed, '当前账套保留修改后的进货单')
   assert.strictEqual(changed.amount, 144)
   assert.deepStrictEqual(changed.lines.map(function (l) { return l.qty }), [1, 3])
 
@@ -102,6 +109,7 @@ module.exports = async function runStockExtensions(mp, h) {
   const processId = (await review.data()).recordIds[0]
   const after = await readBook()
   const processRecord = after.records.find(function (r) { return r.id === processId })
+  assert.ok(processRecord, '当前账套含有刚刚完成的加工单')
   assert.strictEqual(processRecord.convertKind, 'process')
   assert.strictEqual(after.skus.find(function (s) { return s.id === blank.id }).stock, blank.stock - 1)
   assert.strictEqual(after.skus.find(function (s) { return s.id === finished.id }).stock, finished.stock + 4)
@@ -111,6 +119,9 @@ module.exports = async function runStockExtensions(mp, h) {
   await removeTestRecord(purchaseId)
   const restored = await readBook()
   assert.strictEqual(restored.records.length, before.records.length)
+  const restoredPlain = restored.products.find(function (p) { return p.id === plain.id })
+  assert.strictEqual(restoredPlain.stock, plain.stock)
+  assert.strictEqual(restoredPlain.costPrice, plain.costPrice)
   cells.forEach(function (old) {
     const now = restored.skus.find(function (s) { return s.id === old.id })
     assert.strictEqual(now.stock, old.stock)
