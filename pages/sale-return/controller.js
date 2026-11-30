@@ -245,14 +245,15 @@ module.exports = function registerPage(Page) {
           canInc: !line.disabled && qty < line.remain
         })
       })
+      const hasReturns = next.some(line => line.canDec)
       const amount = inventory.round2(sum)
       const prepayUsed = inventory.round2(inventory.toNumber(sale && sale.prepayUsed))
       const split = splitPreview(sale, amount)
       return {
         lines: next,
-        canSubmit: amount > 0,
+        canSubmit: hasReturns,
         // 稿 4:270 的 label「确认退货 · ¥128.00」；没得退时退回 08b 禁用样张的「确认退货」。
-        submitText: amount > 0 ? ('确认退货 · ¥' + util.money(amount)) : '确认退货',
+        submitText: hasReturns ? ('确认退货 · ¥' + util.money(amount)) : '确认退货',
         previewParts: previewOf(split, prepayUsed),
         previewNote: (prepayUsed > 0 && split.beyond > 0) ? PREPAY_NOTE : ''
       }

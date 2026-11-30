@@ -28,10 +28,8 @@ module.exports = function registerPage(Page) {
   // **不要为了让那枚 chip 亮起来去动后端那道 throw**。
   // ---------------------------------------------------------------------------
 
-  Page({
-    data: {
-      products: [],
-      skus: [],
+  function emptySelection() {
+    return {
       productId: '',
       productName: '请选择商品',
       hasSpecs: false,
@@ -51,7 +49,14 @@ module.exports = function registerPage(Page) {
       canDec: false,
       canInc: false,
       previewFrom: '',
-      previewTo: '',
+      previewTo: ''
+    }
+  }
+
+  Page({
+    data: {
+      products: [],
+      skus: [],
       submitting: false,
       showPicker: false,
       keyword: '',
@@ -59,10 +64,12 @@ module.exports = function registerPage(Page) {
     },
 
     openProcessRecord() {
+      if (this.bookKey !== store.getBookKey()) return
       if (this.data.processRecordId) navigation.navigateTo({ url: '/pages/record-edit/record-edit?id=' + encodeURIComponent(this.data.processRecordId) })
     },
 
     onLoad(query) {
+      this.setData(emptySelection())
       if (query.mode === 'process') {
         this.setData({ processMode: true })
         wx.setNavigationBarTitle({ title: '提前加工' })
@@ -73,8 +80,17 @@ module.exports = function registerPage(Page) {
     // **不要给 data 加 pageLoading**：tests/automator-contract.test.js:181 的
     // NO_PAGE_LOADING 名单里有本页，加了当场红；用例改等业务字段 productId。
     async onShow() {
-      if (!(await store.ready())) return
+      const shopId = store.getShopId()
+      const request = {}
+      this.loadRequest = request
+      if (this.bookKey && this.bookKey !== store.getBookKey()) this.clearBook()
+      const ready = await store.ready()
+      if (!ready || this.loadRequest !== request || shopId !== store.getShopId()) return
+      const key = store.getBookKey()
+      if (this.bookKey && this.bookKey !== key) this.clearBook()
+      this.bookKey = key
       if (this.data.processMode && !store.canUseInventoryExtensions()) {
+        this.clearBook()
         this.setData({ processBlocked: true })
         return
       }
@@ -82,16 +98,28 @@ module.exports = function registerPage(Page) {
       const products = store.getProducts()
       const skus = store.getSkus()
       this.setData({ products: products, skus: skus })
-      this.data.skus = skus
-      this.data.products = products
       this.applyFilter(this.data.keyword, products, skus)
-      const selectedId = this.pendingId || getApp().consumeSelectedProduct()
+      const selectedId = this.pendingId || getApp().consumeSelectedProduct() || this.data.productId
       this.pendingId = ''
-      if (selectedId) {
-        this.selectProduct(selectedId)
-      } else if (this.data.productId) {
-        this.selectProduct(this.data.productId)
-      }
+      if (selectedId) this.selectProduct(selectedId, selectedId === this.data.productId)
+    },
+
+    clearBook() {
+      this.bookKey = ''
+      this.activeSubmit = null
+      this.pendingId = ''
+      this.setData(Object.assign(emptySelection(), {
+        products: [], skus: [], filtered: [], keyword: '', showPicker: false,
+        processRecordId: '', finishedText: '', submitting: false
+      }))
+      const review = this.selectComponent && this.selectComponent('#book-review')
+      if (review) review.answer(false)
+    },
+
+    onUnload() {
+      this.loadRequest = null
+      this.activeSubmit = null
+      this.bookKey = ''
     },
 
     specProducts(products, skus) {
@@ -131,7 +159,8 @@ module.exports = function registerPage(Page) {
     closePickerKeep() {},
 
     onPick(e) {
-      this.selectProduct(e.currentTarget.dataset.id)
+      const id = e.currentTarget.dataset.id
+      this.selectProduct(id, id === this.data.productId)
       this.closePicker()
     },
 
@@ -170,14 +199,26 @@ module.exports = function registerPage(Page) {
       })
     },
 
-    selectProduct(id) {
+    selectProduct(id, preserveDraft) {
       const product = store.getProduct(id)
       if (!product || !inventory.productHasSpecs(product) || (this.data.processMode && !inventory.isBlankProcess(product))) {
+        this.setData(Object.assign(emptySelection(), { processRecordId: '', finishedText: '' }))
         wx.showToast({ title: '请选择带规格的商品', icon: 'none' })
         return
       }
-      const fromOptions = this.fromOptionsOf(product, this.data.skus, '')
-      const fromSkuId = fromOptions.length === 1 ? fromOptions[0].id : ''
+      const oldFrom = preserveDraft ? this.data.fromSkuId : ''
+      const oldTo = preserveDraft ? this.data.toSkuId : ''
+      const sources = this.fromOptionsOf(product, this.data.skus, oldFrom)
+      const sourceValid = !oldFrom || sources.some(item => item.id === oldFrom)
+      const defaultFrom = sources.length === 1 ? sources[0].id : ''
+      const candidateFrom = (sourceValid && oldFrom) || defaultFrom
+      const targets = this.toOptionsOf(product, this.data.skus, candidateFrom, oldTo)
+      const targetValid = !oldTo || targets.some(item => item.id === oldTo && !item.same)
+      const keep = preserveDraft && sourceValid && targetValid
+      const fromSkuId = keep ? candidateFrom : defaultFrom
+      const toSkuId = keep ? oldTo : ''
+      if (preserveDraft && !keep) wx.showToast({ title: '规格或库存已变，请重新选择', icon: 'none' })
+      if (id !== this.data.productId) this.setData({ processRecordId: '', finishedText: '' })
       this.setData({
         productId: product.id,
         productName: product.name,
@@ -189,9 +230,10 @@ module.exports = function registerPage(Page) {
         specAxis2: inventory.specAxis2Name(product),
         fromSkuId: fromSkuId,
         fromOptions: this.fromOptionsOf(product, this.data.skus, fromSkuId),
-        toSkuId: '',
-        toOptions: this.toOptionsOf(product, this.data.skus, fromSkuId, ''),
-        qty: ''
+        toSkuId: toSkuId,
+        toOptions: this.toOptionsOf(product, this.data.skus, fromSkuId, toSkuId),
+        qty: keep ? this.data.qty : '',
+        remark: keep ? this.data.remark : ''
       })
       this.refreshPreview()
     },
@@ -241,10 +283,10 @@ module.exports = function registerPage(Page) {
         maxHint: from ? ('最多 ' + maxQty + ' 件（= 来源现存）') : '',
         canDec: qty > 0,
         canInc: !!from && qty < maxQty,
-        previewFrom: from && qty > 0
+        previewFrom: from && qty > 0 && qty <= maxQty
           ? (fromLabel + '（' + from.stock + '）→ −' + qty + ' → 剩 ' + inventory.round2(from.stock - qty))
           : '',
-        previewTo: to && qty > 0
+        previewTo: to && qty > 0 && qty <= maxQty
           ? (toLabel + '（' + to.stock + '）→ +' + qty + ' → 变 ' + inventory.round2(to.stock + qty))
           : ''
       })
@@ -286,6 +328,11 @@ module.exports = function registerPage(Page) {
 
     async submit() {
       if (this.data.submitting) return
+      const bookKey = this.bookKey
+      if (!bookKey || bookKey !== store.getBookKey()) return
+      const attempt = {}
+      this.activeSubmit = attempt
+      const current = () => this.activeSubmit === attempt && bookKey === store.getBookKey()
       this.setData({ submitting: true })
       try {
         const product = store.getProduct(this.data.productId)
@@ -304,6 +351,13 @@ module.exports = function registerPage(Page) {
         if (inventory.round2(this.data.qty) > this.data.maxQty) throw new Error(this.data.maxHint)
         const processing = !!this.data.processMode
         const rows = [product.name, this.data.previewFrom, this.data.previewTo]
+        const payload = {
+          productId: product.id,
+          fromSkuId: this.data.fromSkuId,
+          toSkuId: this.data.toSkuId,
+          qty: this.data.qty,
+          remark: this.data.remark
+        }
         if (this.reviewBooking) {
           if (!(await this.reviewBooking(processing ? '核对提前加工' : '核对换规格', rows))) return
         } else if (processing) {
@@ -313,25 +367,30 @@ module.exports = function registerPage(Page) {
           })
           if (!confirmed) return
         }
-        const payload = {
-          productId: product.id,
-          fromSkuId: this.data.fromSkuId,
-          toSkuId: this.data.toSkuId,
-          qty: this.data.qty,
-          remark: this.data.remark
+        if (!current()) return
+        if (this.data.productId !== payload.productId || this.data.remark !== payload.remark ||
+            this.data.fromSkuId !== payload.fromSkuId || this.data.toSkuId !== payload.toSkuId ||
+            this.data.qty !== payload.qty || inventory.round2(payload.qty) > this.data.maxQty) {
+          wx.showToast({ title: '库存或选项已变，请重新核对', icon: 'none' })
+          return
         }
         const record = processing ? await store.addProcess(payload) : await store.addConvert(payload)
+        if (!current()) return
         if (this.bookingDone) this.bookingDone(processing ? '加工已完成' : '已换规格', rows, [record])
-        if (processing) this.setData({ processRecordId: record.id, finishedText: this.data.qty + ' 件已转入成品库存' })
-        this.data.skus = store.getSkus()
-        this.setData({ skus: this.data.skus, qty: '', remark: '' })
+        if (processing) this.setData({ processRecordId: record.id, finishedText: payload.qty + ' 件已转入成品库存' })
+        this.setData({ skus: store.getSkus() })
         this.selectProduct(product.id)
         // 稿 toast/换格完成 7:348。
         if (!processing && !this.bookingDone) wx.showToast({ title: '已换格 · 总数不变 · 明细见流水', icon: 'none' })
       } catch (error) {
-        util.showError(error)
+        if (current()) util.showError(error)
       }
-      finally { this.setData({ submitting: false }) }
+      finally {
+        if (current()) {
+          this.activeSubmit = null
+          this.setData({ submitting: false })
+        }
+      }
     }
   })
 }

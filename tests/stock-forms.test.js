@@ -61,6 +61,134 @@ function add(panel, product, sku, qty, price) {
   panel.setData({ qty: qty, unitPrice: price })
   assert.strictEqual(panel.saveLine(), true)
 }
+function stockPage(name) {
+  let page
+  require('../pages/' + name + '/controller')(definition => { page = definition })
+  page.setData = function (patch) { Object.assign(this.data, patch) }
+  return page
+}
+
+async function verifyGiftReturn() {
+  const page = stockPage('sale-return')
+  const sharedStore = require('../utils/store')
+  const sale = inventory.applySaleOrder(ledger.products, ledger.records, {
+    items: [{ productId: simple.id, qty: 2, unitPrice: 0 }], paidAmount: 0
+  }, Date.now(), 'gift-sale', () => String(++serial), ledger.skus)
+  let returned
+  sharedStore.readyOrFailure = async () => null
+  sharedStore.fetchRecord = async () => sale.record
+  sharedStore.addReturn = async payload => {
+    returned = inventory.applyReturnOrder(sale.products, sale.records, payload, Date.now(), () => String(++serial), sale.skus)
+    return returned.recordsCreated
+  }
+  page.orderId = sale.record.id
+  await page.load()
+  const id = page.data.lines[0].id
+  page.onQty({ currentTarget: { dataset: { id } }, detail: { value: '' } })
+  assert.strictEqual(page.data.canSubmit, false)
+  page.stepUp(event({ id }))
+  assert.strictEqual(page.data.canSubmit, true, '售价为零的赠品仍可退回库存')
+  assert.ok(page.data.submitText.includes('¥0.00'))
+  page.reviewBooking = async (title, rows) => {
+    assert.ok(rows.some(row => row.includes('退 1 件')))
+    assert.ok(rows.some(row => row.includes('¥0.00')))
+    return true
+  }
+  page.bookingDone = () => {}
+  await page.submit()
+  assert.strictEqual(returned.record.amount, 0)
+  assert.strictEqual(returned.record.paidAmount, 0)
+  assert.strictEqual(returned.products.find(p => p.id === simple.id).stock, sale.products.find(p => p.id === simple.id).stock + 1)
+}
+
+async function verifyConvertDraft() {
+  const sharedStore = require('../utils/store')
+  let scope = 'shop-book-1'
+  let shopId = 'shop'
+  let skus = cells.map(s => Object.assign({}, s))
+  let booked = 0
+  Object.assign(sharedStore, {
+    ready: async () => true, getShopId: () => shopId, getBookKey: () => scope,
+    getProducts: () => [hoodie], getProduct: id => id === hoodie.id ? hoodie : null,
+    getSkus: () => skus, getSku: id => skus.find(s => s.id === id),
+    canUseInventoryExtensions: () => true,
+    addProcess: async () => { booked++; return { id: 'process-' + booked } }
+  })
+  global.getApp = () => ({ consumeSelectedProduct: () => '' })
+  global.wx = Object.assign({}, wx, { setNavigationBarTitle() {} })
+  const page = stockPage('convert')
+  page.onLoad({ mode: 'process', id: hoodie.id })
+  await page.onShow()
+  const input = () => {
+    page.pickTo(event({ id: finished.id }))
+    page.onQty({ detail: { value: '2' } })
+    page.onField({ currentTarget: { dataset: { field: 'remark' } }, detail: { value: '样品' } })
+  }
+  input()
+  const source = skus.find(s => s.id === blank.id)
+  source.stock = 1
+  await page.onShow()
+  assert.strictEqual(page.data.toSkuId, finished.id)
+  assert.strictEqual(page.data.qty, '2')
+  assert.strictEqual(page.data.maxQty, 1)
+  assert.strictEqual(page.data.remark, '样品')
+  await page.submit()
+  assert.strictEqual(booked, 0, '现存减少时也不能提交超量的旧草稿')
+  source.stock = 3
+  await page.onShow()
+  page.reviewBooking = async () => true
+  await page.submit()
+  assert.strictEqual(booked, 1)
+  assert.strictEqual(page.data.qty, '')
+  assert.strictEqual(page.data.toSkuId, '')
+  assert.strictEqual(page.data.remark, '')
+  assert.strictEqual(page.data.processRecordId, 'process-1')
+  input()
+  skus = skus.filter(s => s.id !== finished.id)
+  await page.onShow()
+  assert.strictEqual(page.data.toSkuId, '')
+  assert.strictEqual(page.data.qty, '')
+  skus.push(finished)
+  await page.onShow()
+  input()
+  scope = 'restored-book'
+  await page.onShow()
+  assert.strictEqual(page.data.productId, '', '相同店铺恢复账本后不能带出原草稿')
+  assert.strictEqual(page.data.processRecordId, '')
+  page.onPick(event({ id: hoodie.id }))
+  input()
+  let accept
+  page.reviewBooking = () => new Promise(resolve => { accept = resolve })
+  const submitting = page.submit()
+  shopId = 'another-shop'
+  scope = 'another-book'
+  await page.onShow()
+  accept(true)
+  await submitting
+  assert.strictEqual(booked, 1, '原账核对后换店时不能把确认发给新店')
+  assert.strictEqual(page.data.hasSpecs, false)
+
+  // 发送时属于旧账，后来才收到的回执不能打开在新账上，即便中途又切回原账。
+  page.onPick(event({ id: hoodie.id }))
+  input()
+  let reply
+  let sent
+  const pending = new Promise(resolve => { sent = resolve })
+  sharedStore.addProcess = () => new Promise(resolve => { reply = resolve; sent() })
+  page.reviewBooking = async () => true
+  const writing = page.submit()
+  await pending
+  shopId = 'shop'
+  scope = 'restored-book'
+  await page.onShow()
+  shopId = 'another-shop'
+  scope = 'another-book'
+  await page.onShow()
+  reply({ id: 'old-receipt' })
+  await writing
+  assert.strictEqual(page.data.processRecordId, '')
+  assert.strictEqual(page.data.productId, '')
+}
 async function run() {
   const handoff = component({ initialLine: { productId: hoodie.id, skuId: finished.id, qty: '2', unitPrice: '18.70', manualPrice: true, remark: '按商议价' } })
   handoff.choose()
@@ -110,6 +238,8 @@ async function run() {
   const buckets = exporter.aggregateByType([move, cloudRecord], ['convert'])
   assert.deepStrictEqual(buckets.find(b=>b.type === 'process'), { type: 'process', label: '提前加工', count: 1, amount: 0 })
   assert.strictEqual(buckets.find(b=>b.type === 'in').count, 0)
+  await verifyGiftReturn()
+  await verifyConvertDraft()
   console.log('采购表单同格异价、逐行编辑、待加工与成品、断网重启恢复回执、加工显示及导出通过')
 }
 run().catch(e=>{ console.error(e.stack); process.exitCode=1 })
