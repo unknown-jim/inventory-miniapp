@@ -99,7 +99,7 @@
   gap: var(--space-lg);
   padding-top: var(--space-lg);
 }
-.take-exit {
+.take-cta-row .take-exit {
   flex: none;
   width: 220rpx;
   height: var(--tap-lg);

@@ -299,6 +299,6 @@
 
 .account-card { border-left: 3px solid #0f756e; margin-top: 14px; }
 .account-balance { font-size: 36px; font-weight: 700; overflow-wrap: anywhere; }
-.account-card + button { width: 100%; margin: 12px 0; }
+.senior-page .account-card + button { width: 100%; box-sizing: border-box; margin: 12px 0; }
 .contact-btn { min-height: 48px; }
 .mask .sheet { max-height: 90vh; overflow-y: auto; }

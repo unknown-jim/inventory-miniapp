@@ -1,4 +1,5 @@
 .mode-group { background: white; border-radius: 20rpx; overflow: hidden; }
+.senior-page .mode-option { width: 100%; box-sizing: border-box; }
 .mode-option { display: flex; align-items: center; justify-content: space-between; text-align: left; background: white; border-radius: 0; padding: 16px; color: var(--color-text-primary); font-size: var(--fs-title); min-height: 68px; line-height: 1.5; }
 .mode-option + .mode-option { border-top: 1px solid var(--color-border-default); }
 .mode-option::after { border: none; }

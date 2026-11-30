@@ -14,11 +14,11 @@
     <view class="tool-row">
       <input
         class="search js-product-search"
-        placeholder="商品名、货号或条码" aria-label="搜索商品"
+        placeholder="商品名、货号或条码" aria-label="搜索商品名、货号或条码"
         value="{{keyword}}"
         bindinput="onSearch"
       />
-      <button class="add-btn js-product-add" bindtap="goAdd">新增商品</button>
+      <button class="add-btn js-product-add" size="mini" bindtap="goAdd">新增商品</button>
     </view>
     <view class="seg">
       <view aria-role="button" class="seg-item {{filter === 'all' ? 'on' : ''}}" data-filter="all" bindtap="setFilter">全部</view>

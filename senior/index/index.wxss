@@ -9,7 +9,8 @@
 .desk-heading { font-size: 23px; font-weight: 700; margin: 18px 0 12px; }
 .desk-grid, .desk-queries { display: grid; gap: 9px; grid-template-columns: repeat(2,minmax(0,1fr)); }
 .desk-queries { grid-template-columns: repeat(3,minmax(0,1fr)); }
-.desk-tile, .desk-link { width: 100%; margin: 0; background: white; color: #171717; border-radius: 12px; font-size: 18px; line-height: 1.4; }
+.desk .desk-tile, .desk .desk-link { width: 100%; min-width: 0; box-sizing: border-box; }
+.desk-tile, .desk-link { margin: 0; background: white; color: #171717; border-radius: 12px; font-size: 18px; line-height: 1.4; }
 .desk-tile::after, .desk-link::after { border: none; }
 .desk-tile { min-height: 96px; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 14px 16px; text-align: left; }
 .desk-link { min-height: 56px; display: flex; align-items: center; justify-content: center; padding: 8px 4px; font-weight: 600; }

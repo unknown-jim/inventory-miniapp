@@ -130,6 +130,7 @@
   font-size: var(--fs-title);
   font-weight: 500;
 }
+.senior-page .actions > button, .senior-page .collect-btn { width: 100%; box-sizing: border-box; }
 .danger-link {
   display: flex;
   align-items: center;

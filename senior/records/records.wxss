@@ -309,6 +309,7 @@
 .sheet-cta {
   margin-top: var(--space-md);
 }
+.senior-page .filter-toggle { width: 100%; box-sizing: border-box; }
 .sheet-cancel {
   margin-top: var(--space-md);
   min-height: var(--tap-min);

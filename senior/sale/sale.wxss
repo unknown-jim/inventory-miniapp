@@ -580,6 +580,9 @@
 
 .sale-route, .sale-total, .order-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 60px; padding: 12px 14px; margin: 12px 0; text-align: left; box-sizing: border-box; font-size: 19px; line-height: 1.45; color: #171717; background: white; border-radius: 12px; }
 .sale-route-label { font-size: 17px; color: #525252; }
+.senior-page .sale-route, .senior-page .order-line,
+.senior-page .add-btn, .senior-page .sheet-confirm,
+.senior-page > .btn-ghost { width: 100%; box-sizing: border-box; }
 .sale-route::after, .order-line::after { border: none; }
 .sale-total { font-weight: 650; border-left: 3px solid #0f756e; overflow-wrap: anywhere; }
 .order-list { padding: 0 14px; }

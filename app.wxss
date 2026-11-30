@@ -692,6 +692,14 @@ button::after {
 .senior-title { font-size: 24px; font-weight: 700; line-height: 1.3; }
 .senior-page .field-input, .senior-page .search { min-height: 50px; font-size: 18px; }
 .senior-page .btn-primary { min-height: 56px; white-space: normal; }
+.senior-page .cta-inner > button,
+.senior-page button.sheet-cta,
+.senior-page button.save-btn,
+.senior-page .senior-menu > button,
+.senior-page button.senior-disclosure {
+  width: 100%;
+  box-sizing: border-box;
+}
 .senior-page .btn-ghost, .senior-page .chip { min-height: 48px; white-space: normal; }
 
 .senior-section { font-size: 21px; font-weight: 650; line-height: 1.4; margin: 19px 0 9px; }

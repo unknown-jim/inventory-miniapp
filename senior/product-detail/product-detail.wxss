@@ -1,6 +1,6 @@
 .product-head, .product-actions, .stock-cell { display: flex; align-items: center; gap: 12px; }
 .product-head { margin-bottom: 16px; }
-.product-photo { width: 66px; height: 66px; flex: none; padding: 0; margin: 0; line-height: 66px; font-size: 27px; color: #334054; background: #f2f5fa; border-radius: 10px; }
+.product-head .product-photo { width: 66px; height: 66px; flex: none; padding: 0; margin: 0; line-height: 66px; font-size: 27px; color: #334054; background: #f2f5fa; border-radius: 10px; }
 .product-photo image { width: 100%; height: 100%; }
 .inventory-hero { border-left: 3px solid #0f756e; }
 .stock-number { margin-top: 5px; font-size: 36px; font-weight: 700; }
