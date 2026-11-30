@@ -181,6 +181,8 @@ function MemoryDb(options) {
   this.ledgers = {}
   this.clears = {}
   this.records = {}
+  this.requests = {}
+  this.inventoryExtensionShops = []
   // 平台运营方白名单（platform_admins 的替身）。**不进 snapshot() / 事务**：
   // 它不参与事务，是事务外的只读白名单，运维动作的门直接读 db.getPlatformAdmin。
   this.platformAdmins = {}
@@ -206,12 +208,21 @@ MemoryDb.prototype.snapshot = function () {
     members: shallow(this.members),
     ledgers: shallow(this.ledgers),
     clears: shallow(this.clears),
-    records: shallow(this.records)
+    records: shallow(this.records),
+    requests: shallow(this.requests)
   }
 }
 
 MemoryDb.prototype.recordsCtx = function () {
   return memRecordsCtx(this.records)
+}
+
+MemoryDb.prototype.requestsCtx = function () {
+  return memRecordsCtx(this.requests)
+}
+
+MemoryDb.prototype.inventoryExtensionsEnabled = async function (shopId) {
+  return this.inventoryExtensionShops.indexOf(shopId) !== -1
 }
 
 MemoryDb.prototype.listMembersByOpenid = async function (openid) {
@@ -280,6 +291,15 @@ MemoryDb.prototype.runTransaction = async function (fn) {
     const snap = this.snapshot()
     const self = this
     const tx = {
+      inventoryExtensionsEnabled(shopId) {
+        return self.inventoryExtensionsEnabled(shopId)
+      },
+      async getReceipt(id) {
+        return snap.requests[id] ? clone(snap.requests[id]) : null
+      },
+      async putReceipt(id, receipt) {
+        snap.requests[id] = Object.assign({ _id: id }, clone(receipt))
+      },
       recordsCtx() {
         return memRecordsCtx(snap.records)
       },
@@ -341,6 +361,7 @@ MemoryDb.prototype.runTransaction = async function (fn) {
     this.ledgers = snap.ledgers
     this.clears = snap.clears
     this.records = snap.records
+    this.requests = snap.requests
     this._rev += 1
     return result
   }
