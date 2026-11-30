@@ -136,9 +136,35 @@ async function verifyConvertDraft() {
   assert.strictEqual(booked, 0, '现存减少时也不能提交超量的旧草稿')
   source.stock = 3
   await page.onShow()
+  const target = skus.find(s => s.id === finished.id)
+  let acceptReview
+  page.reviewBooking = () => new Promise(resolve => { acceptReview = resolve })
+  const oldReview = page.submit()
+  target.stock += 1
+  await page.onShow()
+  acceptReview(true)
+  await oldReview
+  assert.strictEqual(booked, 0, '仅目标库存发生变化，也应重新确认核对页的余量')
+  assert.strictEqual(page.data.qty, '2')
+  const cachedReview = page.submit()
+  source.stock = 5
+  acceptReview(true)
+  await cachedReview
+  assert.strictEqual(booked, 0, '缓存已更新而页面尚未 onShow 时也不能提交旧预览')
+
+  // 云端提交时两格的库存又发生变化。回执记下的是事务中的数量。
+  let resultRows
+  let receipt = { id: 'process-1', convertKind: 'process', lines: [{
+    productName: hoodie.name, color: finished.color, size: finished.size,
+    qty: 2, fromBeforeStock: 12, beforeStock: 7
+  }] }
+  sharedStore.addProcess = async () => { booked++; return receipt }
   page.reviewBooking = async () => true
+  page.bookingDone = (title, rows) => { resultRows = rows.join('\n') }
   await page.submit()
   assert.strictEqual(booked, 1)
+  assert.ok(resultRows.includes('10 件') && resultRows.includes('9 件'), '完成页应展示回执的转后件数')
+  assert.ok(page.data.finishedText.includes('2 件'))
   assert.strictEqual(page.data.qty, '')
   assert.strictEqual(page.data.toSkuId, '')
   assert.strictEqual(page.data.remark, '')
@@ -188,6 +214,19 @@ async function verifyConvertDraft() {
   await writing
   assert.strictEqual(page.data.processRecordId, '')
   assert.strictEqual(page.data.productId, '')
+
+  // 重放一个老回执，老单据只有本次转格数，不带两边记账前的库存。
+  page.onPick(event({ id: hoodie.id }))
+  input()
+  receipt = { id: 'prior-receipt', convertKind: 'process', lines: [{
+    productName: '旧单商品', qty: 1, color: '旧单规格'
+  }] }
+  sharedStore.addProcess = async () => receipt
+  await page.submit()
+  assert.ok(resultRows.includes('旧单商品') && resultRows.includes('1 件'))
+  assert.ok(!resultRows.includes('2 件') && !resultRows.includes('转出后') && !resultRows.includes('转入后'))
+  assert.ok(page.data.finishedText.includes('1 件'))
+  assert.strictEqual(page.data.processRecordId, 'prior-receipt')
 }
 async function run() {
   const handoff = component({ initialLine: { productId: hoodie.id, skuId: finished.id, qty: '2', unitPrice: '18.70', manualPrice: true, remark: '按商议价' } })

@@ -53,6 +53,23 @@ module.exports = function registerPage(Page) {
     }
   }
 
+  function transferReceipt(record, processing) {
+    const line = inventory.firstLine(record)
+    const qty = inventory.round2(line.qty)
+    const summary = qty > 0
+      ? qty + (processing ? ' 件已转入成品库存' : ' 件已换规格')
+      : '已记入流水'
+    const rows = [line.productName, summary].filter(Boolean)
+    const fromLabel = processing ? '待加工库存' : inventory.specText(line.fromColor, line.fromSize)
+    const toLabel = inventory.specText(line.color, line.size)
+    if (fromLabel && toLabel) rows.push(fromLabel + ' → ' + toLabel)
+    if (qty > 0 && Number.isFinite(line.fromBeforeStock) && Number.isFinite(line.beforeStock)) {
+      rows.push('来源转出后 ' + inventory.round2(line.fromBeforeStock - qty) + ' 件')
+      rows.push('目标转入后 ' + inventory.round2(line.beforeStock + qty) + ' 件')
+    }
+    return { summary: summary, rows: rows }
+  }
+
   Page({
     data: {
       products: [],
@@ -347,8 +364,10 @@ module.exports = function registerPage(Page) {
         }
         // payload 就是这五个键。applyConvert（utils/inventory.js:1996-2074）也只读这五个；
         // 单头的 amount / profit 是它自己写死的 0。**一个金额字段都不许加。**
+        this.refreshPreview()
         if (inventory.round2(this.data.qty) <= 0) throw new Error('请填写大于零的件数')
         if (inventory.round2(this.data.qty) > this.data.maxQty) throw new Error(this.data.maxHint)
+        if (!this.data.previewFrom || !this.data.previewTo) throw new Error('规格或库存已变，请重新选择')
         const processing = !!this.data.processMode
         const rows = [product.name, this.data.previewFrom, this.data.previewTo]
         const payload = {
@@ -368,7 +387,11 @@ module.exports = function registerPage(Page) {
           if (!confirmed) return
         }
         if (!current()) return
-        if (this.data.productId !== payload.productId || this.data.remark !== payload.remark ||
+        this.refreshPreview()
+        const latestProduct = store.getProduct(payload.productId)
+        if (!latestProduct || latestProduct.name !== rows[0] ||
+            this.data.previewFrom !== rows[1] || this.data.previewTo !== rows[2] ||
+            this.data.productId !== payload.productId || this.data.remark !== payload.remark ||
             this.data.fromSkuId !== payload.fromSkuId || this.data.toSkuId !== payload.toSkuId ||
             this.data.qty !== payload.qty || inventory.round2(payload.qty) > this.data.maxQty) {
           wx.showToast({ title: '库存或选项已变，请重新核对', icon: 'none' })
@@ -376,8 +399,9 @@ module.exports = function registerPage(Page) {
         }
         const record = processing ? await store.addProcess(payload) : await store.addConvert(payload)
         if (!current()) return
-        if (this.bookingDone) this.bookingDone(processing ? '加工已完成' : '已换规格', rows, [record])
-        if (processing) this.setData({ processRecordId: record.id, finishedText: payload.qty + ' 件已转入成品库存' })
+        const receipt = transferReceipt(record, processing)
+        if (this.bookingDone) this.bookingDone(processing ? '加工已完成' : '已换规格', receipt.rows, [record])
+        if (processing) this.setData({ processRecordId: record.id, finishedText: receipt.summary })
         this.setData({ skus: store.getSkus() })
         this.selectProduct(product.id)
         // 稿 toast/换格完成 7:348。
