@@ -3862,7 +3862,9 @@ async function run() {
       ['ledger-more', runCustomerLedgerLoadMore],
       ['senior', runSeniorMode],
       ['senior-stock', function (mp) {
-        return require('./ui-stock-extensions')(mp, { goto, waitFor, tap, waitPageReady, waitForPage })
+        return require('./ui-stock-extensions')(mp, {
+          goto, waitFor, tap, waitPageReady, waitForPage, tapInSheet, typeInSheet, typeInto, tapConfirmOk, goBackTo
+        })
       }],
       ['clear', runNativeClearModal],
       ['shop', runShopAndMembers]
