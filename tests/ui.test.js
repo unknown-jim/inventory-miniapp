@@ -697,6 +697,14 @@ async function resetStorage(miniProgram) {
   // 注入内存账本：同一套 inventory.js，不连真实云。
   await miniProgram.evaluate(function () {
     wx.setStorageSync('inv_test_memory_ledger', true)
+    // 上一轮可能在大字版退出。种子从标准看板装入，随后再单独验证模式记忆。
+    wx.setStorageSync('inventory_display_mode', 'standard')
+    wx.removeStorageSync('inventory_display_hint_seen')
+    wx.removeStorageSync('inv_pending_submissions_ui-test-shop')
+    wx.removeStorageSync('inv_purchase_review_ui-test-shop')
+    ;['inv_record_docs', 'inv_book_id', 'inv_accounts', 'inv_aggregate', 'inv_last_record_at'].forEach(function (key) {
+      wx.removeStorageSync(key)
+    })
     wx.setStorageSync('inv_shop_id', 'ui-test-shop')
     wx.setStorageSync('inv_shop_name', '测试店')
     wx.setStorageSync('inv_products', [])
@@ -1034,7 +1042,14 @@ async function settleBeforeRoute() {
 
 async function goto(miniProgram, method, url, label, expectedPath) {
   await settleBeforeRoute()
-  await miniProgram[method](url)
+  try {
+    await miniProgram[method](url)
+  } catch (error) {
+    // 冷启动切换分包时 automator 的 changeRoute 可能在取原 webview 时就报错。
+    // 只重试可重复的重启，仍由下方精确核对真实到达的页面。
+    if (method !== 'reLaunch' || !/rawPath|getPageMetaByWebviewId/.test(errText(error))) throw error
+    await withTimeout(miniProgram.callWxMethod(method, { url: url }), stepTimeout, '重新打开' + label)
+  }
   return await waitForPage(miniProgram, expectedPath || pathOf(url), label)
 }
 
