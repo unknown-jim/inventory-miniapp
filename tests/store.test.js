@@ -2324,16 +2324,22 @@ require.cache[require.resolve('../utils/cloud-config')].exports = {
     assert.notStrictEqual(next.id, retried[0].id, '完成一笔后可以有意再记相同金额')
 
     const changed = Object.assign({}, request.payload, { qty: 5 })
+    const activeBook = store.getBookKey()
     await assert.rejects(store.addPurchase(changed), /提交内容已改变/)
     await store.deleteRecord(retried[0].id)
     const delayed = await store.addPurchase(request.payload)
     assert.strictEqual(delayed.id, retried[0].id)
     assert.strictEqual(store.getProduct(id).stock, 2, '删单之后迟到的重试不能重建旧单')
+    assert.strictEqual(store.getBookKey(), activeBook, '普通记账和撤销应保持同一账套')
 
     const originalDraft = store.createSubmission()
     await store.clearAll()
+    const clearedBook = store.getBookKey()
+    assert.notStrictEqual(clearedBook, activeBook)
     await assert.rejects(store.addPurchase(Object.assign({ submission: originalDraft }, payload)), /账套已变更/)
     await store.restoreCleared()
+    assert.notStrictEqual(store.getBookKey(), activeBook, '恢复原账后也需要重新选择')
+    assert.notStrictEqual(store.getBookKey(), clearedBook)
     await assert.rejects(store.addPurchase(Object.assign({ submission: originalDraft }, payload)), /账套已变更/)
 
     h.storageThrows = true

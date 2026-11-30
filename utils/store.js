@@ -103,6 +103,11 @@ function getShopId() {
   return String(wx.getStorageSync(SHOP_ID_KEY) || '').trim()
 }
 
+// 普通记账不改变此键。换店、清空换账或恢复旧账后，页面需作废原来的草稿和请求。
+function getBookKey() {
+  return JSON.stringify([getShopId(), cache.bookId, cache.bookGeneration])
+}
+
 function getShopName() {
   return String(wx.getStorageSync(SHOP_NAME_KEY) || '').trim()
 }
@@ -1559,6 +1564,7 @@ module.exports = {
   refreshIfStale: refreshIfStale,
   dataVersion: dataVersion,
   getShopId: getShopId,
+  getBookKey: getBookKey,
   createSubmission: createSubmission,
   canUseInventoryExtensions: canUseInventoryExtensions,
   getShopName: getShopName,
