@@ -39,11 +39,11 @@ module.exports = function registerPage(Page) {
       const request = { shopId: store.getShopId() }
       const sameShop = this.memberRequest && this.memberRequest.shopId === request.shopId
       const draft = sameShop && this.data.members.find(item => item.editing)
+      if (this.removeDialog) {
+        this.removeDialog.close()
+        this.removeDialog = null
+      }
       if (this.memberRequest && !sameShop) {
-        if (this.removeDialog) {
-          this.removeDialog.close()
-          this.removeDialog = null
-        }
         this.setData({ newOpenid: '', newDisplayName: '' })
       }
       this.memberRequest = request

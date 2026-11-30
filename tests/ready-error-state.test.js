@@ -362,6 +362,37 @@ async function assertMemberReadsStayWithTheirShop() {
   assert.deepStrictEqual(removed, [])
 }
 
+async function assertMemberConfirmationClosesOnResume() {
+  const removed = []
+  const page = loadPage('members', baseStore({
+    listMembers: async () => ({ role: 'owner', members: [{ openid: 'staff', role: 'staff' }] }),
+    removeMember: async id => { removed.push(id) }
+  }))
+  let open = null
+  const dialog = {
+    open() { open = held(); return open.promise },
+    close() { if (open) open.resolve({ confirm: false }); open = null }
+  }
+  page.selectComponent = () => dialog
+  const staff = { currentTarget: { dataset: { openid: 'staff' } } }
+  await runOnShow(page, async () => {
+    await page.onShow()
+    const pending = page.removeMember(staff)
+    assert(open, '移出确认已打开')
+    const resuming = page.onShow()
+    assert.strictEqual(open, null, '重新核验权限时应立即收起旧移出确认')
+    await Promise.all([pending, resuming])
+    const cancelled = page.removeMember(staff)
+    dialog.close()
+    await cancelled
+    assert.deepStrictEqual(removed, [])
+    const confirmed = page.removeMember(staff)
+    open.resolve({ confirm: true })
+    await confirmed
+    assert.deepStrictEqual(removed, ['staff'])
+  })
+}
+
 async function assertRecordFailuresAndLateReplies() {
   let book = 'A'
   const stub = baseStore({ getBookKey: () => book })
@@ -425,6 +456,7 @@ PAGES.forEach(function (name) {
 })
 chain
   .then(assertMemberReadsStayWithTheirShop)
+  .then(assertMemberConfirmationClosesOnResume)
   .then(assertRecordFailuresAndLateReplies)
   .then(assertSaleReturnSplitsTwoClasses)
   .then(assertPermanentStaysAnchored)
