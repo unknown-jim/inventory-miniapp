@@ -30,6 +30,8 @@ const MEMORY_AGGREGATE_KEY = 'inv_aggregate'
 const MIGRATED_KEY = 'inv_local_migrated'
 const SNAPSHOT_DONE_KEY = 'inv_local_snapshot_done'
 const SLIP_EXPORT_STYLE_PREFIX = 'inv_slip_export_style_'
+const SUBMISSION_PREFIX = 'inv_pending_submissions_'
+const inFlightSubmissions = new Map()
 
 // 首页「最近流水」要几条。20 是 RECORD_PAGE_DEFAULT；limit 非法时服务端给缺省
 // 20、超过上限才钳到 100（apply.clampPageLimit）。
@@ -52,6 +54,8 @@ const cache = {
   // 当前账套号。换账套（清空 / 恢复 / 填示例数据）时用来把上一本账的
   // recent / today 当场清掉，见 applyLedgerLists。
   bookId: '',
+  bookGeneration: 0,
+  extensionsShop: '',
   // 服务端 getLedger 时比对 aggregate.count 和集合条数报的漂移哨兵（只比条数，
   // 纯金额漂移它看不见）。首页 / 流水页挂提示条用；只在 getLedger 回包里有，
   // 记账回包不带（不重拉），所以它一直是「上一次拉账本时」的值。
@@ -204,6 +208,7 @@ function applyLedgerLists(ledger) {
     cache.aggregatesStale = false
   }
   if (nextBookId) cache.bookId = nextBookId
+  cache.bookGeneration = Number((ledger && ledger.bookGeneration) || 0)
   cache.products = lists.products
   cache.skus = lists.skus
   cache.customers = lists.customers
@@ -355,7 +360,7 @@ function callCloud(action, shopId, payload) {
       // 服务端对会回传账本的 action 设了版本门。新客户端对**新旧两版云函数都能用**：
       // 老云函数忽略 apiVersion、照旧回传整本 ledger.records，走整份替换分支。
       // 这是「先发小程序、再部署云函数」这个上线顺序的依据。
-      apiVersion: 2,
+      apiVersion: 3,
       payload: payload || {}
     }
   }).then(function (res) {
@@ -374,7 +379,9 @@ function callCloud(action, shopId, payload) {
       console.warn('[ledger] 维护提示失败（不影响这次请求的结果）', error)
     }
     if (!result || result.ok !== true) {
-      throw new Error((result && result.error) || '记账失败')
+      const rejected = new Error((result && result.error) || '记账失败')
+      rejected.definitive = !!result && result.ok === false
+      throw rejected
     }
     return result
   }).catch(function (error) {
@@ -457,11 +464,11 @@ function memoryRecordStore(bookId) {
       const record = byId(id)
       return record && record.type === 'out' ? record : null
     },
-    latestPurchases: function (productId, skuId) {
+    latestPurchases: function (productId, skuId, before) {
       return descending(rows().filter(function (doc) {
-        return doc.type === 'in'
-          && doc.productId === String(productId || '')
-          && doc.skuId === String(skuId || '')
+        return doc.type === 'in' && (!before || doc.sortKey < before) && inventory.recordLines(doc).some(function (line) {
+          return line.productId === productId && (line.skuId || '') === (skuId || '')
+        })
       })).slice(0, 2).map(apply.fromRecordDoc)
     },
     // 一张销售单名下的全部退货单，升序 = 记账顺序（整体重算用），同云上 recordStore.returnsOfSale
@@ -552,6 +559,8 @@ function memoryLedger() {
 // storage 读回它，云模式没人读（服务端自己存着）。
 function memoryPublicLists(ledger) {
   const lists = apply.listsOf(ledger)
+  lists.bookGeneration = Number(ledger.lastRestoredClearAt || 0)
+  lists.inventoryExtensions = true
   lists.hasClearedBackup = apply.hasClearedBackup(ledger)
   lists.archivedClearCount = ((ledger && ledger.clearSnapshots) || []).length
   lists.lastRestoredClearAt = (ledger && ledger.lastRestoredClearAt) || 0
@@ -588,8 +597,25 @@ function memoryLedgerView(ledger, payload) {
 // 返回值也和云上同形状（ledger 不带 records、也不带 recordDelta），这样内存模式
 // 和云模式走**同一条回写路径** settleResponse，不再各写一套。
 async function memoryMutate(action, payload) {
-  payload = payload || {}
+  payload = Object.assign({}, payload)
+  const submission = payload.submission
+  delete payload.submission
   const ledger = memoryLedger()
+  let receiptKey
+  const signature = submission && submissionSignature(action, payload)
+  if (submission) {
+    if (submission.shopId !== getShopId() || submission.bookId !== ledger.bookId ||
+        submission.generation !== Number(ledger.lastRestoredClearAt || 0)) {
+      throw new Error('店铺或账套已变更，请重新核对后提交')
+    }
+    receiptKey = 'inv_memory_receipt_' + JSON.stringify([submission.shopId, submission.bookId,
+      submission.generation, submission.id])
+    const saved = wx.getStorageSync(receiptKey)
+    if (saved) {
+      if (signature !== saved.signature) throw new Error('本次提交内容已改变，请重新核对')
+      return { ledger: memoryPublicLists(ledger), result: saved.result }
+    }
+  }
   if (action === 'restoreCleared') {
     const archive = readArchive()
     payload = Object.assign({}, payload, {
@@ -607,6 +633,7 @@ async function memoryMutate(action, payload) {
   wx.setStorageSync(MEMORY_BOOK_KEY, applied.ledger.bookId || '')
   wx.setStorageSync(MEMORY_ACCOUNTS_KEY, applied.ledger.accounts || {})
   wx.setStorageSync(MEMORY_AGGREGATE_KEY, applied.ledger.aggregate || inventory.emptyTerms())
+  if (receiptKey) wx.setStorageSync(receiptKey, { signature: signature, result: applied.result })
   return {
     ledger: memoryPublicLists(applied.ledger),      // 不带 records，和云上一样
     result: applied.result
@@ -758,8 +785,11 @@ function ledgerPayload() {
 // 拉一次账本并回写缓存。dayStart / fetchedSeq 只在**确实拉到了**之后才记，
 // 否则 refreshIfStale 会把一次失败的刷新当成「已经是最新的」。
 async function fetchLedger(options) {
+  const shopId = (options && options.shopId) || getShopId()
   const payload = ledgerPayload()
   const res = await request('getLedger', payload, options)
+  if (getShopId() !== shopId) return res
+  cache.extensionsShop = res && res.ledger && res.ledger.inventoryExtensions === true ? shopId : ''
   settleResponse(res)
   if (cache.ready) {
     cache.dayStart = payload.dayStart
@@ -991,21 +1021,95 @@ function getCategory(id) {
   }) || null
 }
 
-async function mutate(action, payload) {
-  await ensureReady()
+async function sendMutation(action, payload, shopId) {
   showBusy()
   let res
   try {
-    res = await request(action, payload)   // 只有这一句失败等于「没记上」
+    res = await request(action, payload, { shopId: shopId })
   } finally {
     hideBusy()
   }
-  settleResponse(res)
+  if (getShopId() === shopId) settleResponse(res)
   // 记账成功 = 服务端那份流水变了，客户端手上的 recent / today 立刻过期。
   // **但不在这里重拉**：提交之后再发一次可能失败的请求，就又回到「账记上了
   // 却报失败」。改成脏标记，页面 onShow 时按 dataVersion() 决定要不要重取。
   mutationSeq += 1
   return res
+}
+
+function canUseInventoryExtensions() {
+  return !!getShopId() && (isMemoryMode() || cache.extensionsShop === getShopId())
+}
+
+function createSubmission() {
+  if (!cache.bookId || !isReady()) throw new Error('账本还未就绪，请重新核对')
+  return { id: uid() + uid(), shopId: getShopId(), bookId: cache.bookId, generation: cache.bookGeneration }
+}
+
+function submissionSignature(action, payload) {
+  return JSON.stringify([action, payload], function (key, value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+    const sorted = Object.create(null)
+    Object.keys(value).sort().forEach(function (name) { sorted[name] = value[name] })
+    return sorted
+  })
+}
+
+// Keep the request number across restarts if the cloud committed but the reply was lost.
+// A positive or definitive negative reply ends this attempt. Two intentional equal
+// purchases made one after the other must get different numbers.
+async function sendSubmission(action, input, shopId) {
+  const payload = Object.assign({}, input)
+  const provided = payload.submission
+  delete payload.submission
+  const signature = submissionSignature(action, payload)
+  const storageKey = SUBMISSION_PREFIX + shopId
+  const pending = readList(storageKey)
+  const known = pending.find(function (row) {
+    return provided ? row.submission.id === provided.id : row.signature === signature
+  })
+  const submission = provided || (known && known.submission) || createSubmission()
+  if (submission.shopId !== shopId || submission.bookId !== cache.bookId ||
+      submission.generation !== cache.bookGeneration) {
+    if (known) forgetSubmission(storageKey, submission.id)
+    throw new Error('店铺或账套已变更，请重新核对后提交')
+  }
+  if (known && known.signature !== signature) throw new Error('本次提交内容已改变，请重新核对')
+  if (inFlightSubmissions.has(submission.id)) return inFlightSubmissions.get(submission.id)
+  if (!known) {
+    try {
+      writeList(storageKey, pending.concat([{ signature: signature, submission: submission }]))
+    } catch (error) {
+      throw new Error('无法保存本次提交编号，请腾出存储空间后再提交')
+    }
+  }
+  payload.submission = submission
+  const response = sendMutation(action, payload, shopId).then(function (result) {
+    forgetSubmission(storageKey, submission.id)
+    return result
+  }, function (error) {
+    if (error.definitive || isMemoryMode()) forgetSubmission(storageKey, submission.id)
+    throw error
+  })
+  inFlightSubmissions.set(submission.id, response)
+  try { return await response } finally { inFlightSubmissions.delete(submission.id) }
+}
+
+function forgetSubmission(key, id) {
+  try {
+    const keep = readList(key).filter(function (item) { return item.submission.id !== id })
+    if (keep.length) writeList(key, keep)
+    else wx.removeStorageSync(key)
+  } catch (error) {
+    console.warn('[ledger] 本地提交编号未清理', error)
+  }
+}
+
+async function mutate(action, payload, useSubmission) {
+  const shopId = getShopId() || (isMemoryMode() ? 'ui-test-shop' : '')
+  await ensureReady()
+  if (shopId !== getShopId()) throw new Error('店铺已变更，请重新核对')
+  return useSubmission ? sendSubmission(action, payload, shopId) : sendMutation(action, payload, shopId)
 }
 
 // 分页取流水的唯一入口。返回 { records, cursor, hasMore }。
@@ -1120,47 +1224,52 @@ async function appendCategoryValue(id, field, value) {
 }
 
 async function addPurchase(payload) {
-  const res = await mutate('addPurchase', payload)
+  const res = await mutate('addPurchase', payload, true)
+  return res.result && res.result.record
+}
+
+async function addProcess(payload) {
+  const res = await mutate('addProcess', payload, true)
   return res.result && res.result.record
 }
 
 async function addSale(payload) {
-  const res = await mutate('addSale', payload)
+  const res = await mutate('addSale', payload, true)
   return res.result && res.result.order
 }
 
 async function addReturn(payload) {
-  const res = await mutate('addReturn', payload)
+  const res = await mutate('addReturn', payload, true)
   return res.result && res.result.recordsCreated
 }
 
 async function addConvert(payload) {
-  const res = await mutate('addConvert', payload)
+  const res = await mutate('addConvert', payload, true)
   return res.result && res.result.record
 }
 
 async function addAdjust(payload) {
-  const res = await mutate('addAdjust', payload)
+  const res = await mutate('addAdjust', payload, true)
   return res.result && res.result.record
 }
 
 async function addPayment(payload) {
-  const res = await mutate('addPayment', payload)
+  const res = await mutate('addPayment', payload, true)
   return res.result && res.result.record
 }
 
 async function addOpening(payload) {
-  const res = await mutate('addOpening', payload)
+  const res = await mutate('addOpening', payload, true)
   return res.result && res.result.record
 }
 
 async function updateRecord(id, payload) {
-  const res = await mutate('updateRecord', Object.assign({}, payload, { id: id }))
+  const res = await mutate('updateRecord', Object.assign({}, payload, { id: id }), true)
   return res.result && res.result.record
 }
 
-async function deleteRecord(id) {
-  await mutate('deleteRecord', { id: id })
+async function deleteRecord(id, submission) {
+  await mutate('deleteRecord', { id: id, submission: submission }, true)
 }
 
 async function loadSeed() {
@@ -1433,6 +1542,8 @@ module.exports = {
   refreshIfStale: refreshIfStale,
   dataVersion: dataVersion,
   getShopId: getShopId,
+  createSubmission: createSubmission,
+  canUseInventoryExtensions: canUseInventoryExtensions,
   getShopName: getShopName,
   getSlipExportStyle: getSlipExportStyle,
   setSlipExportStyle: setSlipExportStyle,
@@ -1461,6 +1572,7 @@ module.exports = {
   deleteCategory: deleteCategory,
   appendCategoryValue: appendCategoryValue,
   addPurchase: addPurchase,
+  addProcess: addProcess,
   addSale: addSale,
   addReturn: addReturn,
   addConvert: addConvert,

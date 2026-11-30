@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..')
 // 与 docs/cloud-ledger.md 必须一致。ADMINONLY = 仅管理端可读写。
 // platform_admins 是运维白名单（_id = openid），漏设 ADMINONLY 等于把名单暴露给客户端。
 // platform_config 是平台级维护开关，漏设 ADMINONLY 等于让客户端能直接改开关。
-const COLLECTIONS = ['shops', 'members', 'ledgers', 'ledger_records', 'ledger_clears', 'platform_admins', 'platform_config']
+const COLLECTIONS = ['shops', 'members', 'ledgers', 'ledger_records', 'ledger_clears', 'platform_admins', 'platform_config', 'ledger_requests']
 const ACL_TAG = 'ADMINONLY'
 
 // 云存储（商品图）的 ACL。要的是「所有用户可读、仅创建者可读写」：

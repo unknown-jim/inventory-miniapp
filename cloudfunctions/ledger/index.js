@@ -25,8 +25,24 @@ function recordsCtx(scope) {
   }
 }
 
+async function inventoryExtensionsEnabled(scope, shopId) {
+  try {
+    const res = await scope.collection('platform_config').doc('inventory-extensions').get()
+    const ids = res.data && res.data.shopIds
+    return Array.isArray(ids) && ids.indexOf(shopId) !== -1
+  } catch (error) {
+    return false
+  }
+}
+
 function createDb() {
   return {
+    inventoryExtensionsEnabled(shopId) {
+      return inventoryExtensionsEnabled(db, shopId)
+    },
+    requestsCtx() {
+      return { collection: db.collection('ledger_requests') }
+    },
     recordsCtx() {
       return recordsCtx(db)
     },
@@ -107,6 +123,17 @@ function createDb() {
       try {
         return await db.runTransaction(async function (transaction) {
           const tx = {
+            inventoryExtensionsEnabled(shopId) {
+              return inventoryExtensionsEnabled(transaction, shopId)
+            },
+            async getReceipt(id) {
+              // Empty query and failed reads must be distinguishable before writing.
+              const res = await transaction.collection('ledger_requests').where({ _id: id }).limit(1).get()
+              return res.data[0] || null
+            },
+            async putReceipt(id, receipt) {
+              await transaction.collection('ledger_requests').doc(id).set({ data: receipt })
+            },
             recordsCtx() {
               return recordsCtx(transaction)
             },

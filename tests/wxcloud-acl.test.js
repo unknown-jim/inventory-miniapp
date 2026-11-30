@@ -2,6 +2,7 @@ const assert = require('assert')
 const fs = require('fs')
 const path = require('path')
 const acl = require('../scripts/wxcloud-ensure-acl')
+const trial = require('../scripts/wxcloud-inventory-trial')
 
 assert.deepStrictEqual(acl.COLLECTIONS, [
   'shops',
@@ -10,7 +11,8 @@ assert.deepStrictEqual(acl.COLLECTIONS, [
   'ledger_records',
   'ledger_clears',
   'platform_admins',
-  'platform_config'
+  'platform_config',
+  'ledger_requests'
 ])
 assert.strictEqual(acl.ACL_TAG, 'ADMINONLY')
 
@@ -40,7 +42,8 @@ assert.deepStrictEqual(
       ledger_records: 'ADMINONLY',
       ledger_clears: 'PRIVATE',
       platform_admins: 'ADMINONLY',
-      platform_config: 'PRIVATE'
+      platform_config: 'PRIVATE',
+      ledger_requests: 'ADMINONLY'
     },
     acl.COLLECTIONS,
     acl.ACL_TAG
@@ -56,7 +59,8 @@ assert.deepStrictEqual(
       ledger_records: 'ADMINONLY',
       ledger_clears: 'ADMINONLY',
       platform_admins: 'ADMINONLY',
-      platform_config: 'ADMINONLY'
+      platform_config: 'ADMINONLY',
+      ledger_requests: 'ADMINONLY'
     },
     acl.COLLECTIONS,
     acl.ACL_TAG
@@ -76,6 +80,9 @@ assert.deepStrictEqual(
 // 修法不是「记得两边一起改」，是把两份清单合成一份：要设 ADMINONLY 的集合，
 // 必然先得存在。这条断言钉住那份合并——部署脚本里再出现手抄的集合名数组就红。
 const deploySrc = fs.readFileSync(path.join(__dirname, '../scripts/wxcloud-deploy-ledger.js'), 'utf8')
+assert.ok(deploySrc.indexOf('await ensureCloudData(') >= 0 &&
+  deploySrc.indexOf('await ensureCloudData(') < deploySrc.indexOf('await wx.api.scfUpdateFunctionInfo('),
+  '创建并核对回执表、ACL 与索引后才允许替换现用云函数')
 // **锚到行尾**：不锚的话 `acl.COLLECTIONS.slice(0, 6)` 照样匹配，
 // 而那就是同一个漂移换个写法（实测过，不锚时这种写法全绿）。
 assert.ok(
@@ -111,7 +118,35 @@ const docs = fs.readFileSync(path.join(__dirname, '../docs/cloud-ledger.md'), 'u
 assert.ok(docs.indexOf('wxcloud-ensure-acl.js') >= 0)
 assert.ok(docs.indexOf('ADMINONLY') >= 0)
 
-console.log('wxcloud-acl: ok')
+;(async function verifyTrialSettings() {
+  const docs = { shops: { demo: { _id: 'demo' } }, platform_config: {} }
+  let writes = 0
+  const api = {
+    async flexdbQuery(q) {
+      const doc = docs[q.tableName][JSON.parse(q.mgoQuery)._id]
+      return { data: doc ? [JSON.stringify(doc)] : [] }
+    },
+    async flexdbPutItem(q) {
+      const doc = JSON.parse(q.mgoDocs[0])
+      docs[q.tableName][doc._id] = doc
+      writes++
+    }
+  }
+  assert.deepStrictEqual(await trial.configure(api, {}, '--status'), [])
+  await assert.rejects(trial.configure(api, {}, '--enable'), /测试店ID/)
+  await assert.rejects(trial.configure(api, {}, '--enable', 'missing'), /查不到/)
+  assert.strictEqual(writes, 0)
+  assert.deepStrictEqual(await trial.configure(api, {}, '--enable', 'demo'), ['demo'])
+  await trial.configure(api, {}, '--enable', 'demo')
+  await assert.rejects(trial.configure(api, {}, '--disable', 'another'), /其他店铺/)
+  assert.strictEqual(writes, 1)
+  assert.deepStrictEqual(await trial.configure(api, {}, '--disable', 'demo'), [])
+  assert.strictEqual(writes, 2)
+  console.log('wxcloud-acl: ok')
+})().catch(function (error) {
+  console.error(error)
+  process.exitCode = 1
+})
 
 // npm test 的清单不含 tests/ui.test.js（只有 test:all / test:ui 会跑它）。
 // 挂在本文件末尾，是因为 test 脚本以本文件收尾——提醒只在整轮跑完后出现一次。

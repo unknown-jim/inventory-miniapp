@@ -722,6 +722,46 @@ async function rejects(promise, re) {
       '快照带回来的商品继续用原来的图')
   }
 
+  {
+    const trial = new MemoryDb()
+    const makeId = idFactory()
+    const callTrial = function (openid, shopId, action, payload, apiVersion) {
+      return core.dispatch({ db: trial, openid: openid, shopId: shopId, makeId: makeId,
+        action: action, payload: payload || {}, apiVersion: apiVersion || 3, now: 2000 })
+    }
+    const storeA = (await callTrial('owner', '', 'createShop', { name: '体验店' })).shop.id
+    const storeB = (await callTrial('owner', '', 'createShop', { name: '其他店' })).shop.id
+    await callTrial('owner', storeA, 'saveProduct', { name: '白布', stock: 10, salePrice: 10 })
+    const productId = trial.ledgers[storeA].products[0].id
+    const request = { id: 'request-01', shopId: storeA, bookId: storeA, generation: 0 }
+    const purchase = { items: [{ lineId: 'cloth', productId: productId, target: 'product', qty: 2, unitPrice: 5 }],
+      submission: request }
+    await assert.rejects(callTrial('owner', storeA, 'addPurchase', purchase), /尚未开放/)
+    await assert.rejects(callTrial('owner', storeB, 'addPurchase', purchase), /账套已变更/)
+    trial.inventoryExtensionShops = [storeA]
+    assert.strictEqual((await callTrial('owner', storeB, 'getLedger')).ledger.inventoryExtensions, false)
+    await assert.rejects(callTrial('other', storeA, 'addPurchase', purchase), /不是该店成员/)
+    await assert.rejects(callTrial('owner', storeA, 'addPurchase', purchase, 2), /更新小程序/)
+    const made = await Promise.all([callTrial('owner', storeA, 'addPurchase', purchase),
+      callTrial('owner', storeA, 'addPurchase', purchase)])
+    const recordId = made[0].result.record.id
+    assert.strictEqual(recordId, made[1].result.record.id)
+    assert.strictEqual(trial.ledgers[storeA].products[0].stock, 12)
+    await assert.rejects(callTrial('owner', storeA, 'updateRecord', { id: recordId, qty: 1 }, 2), /更新小程序/)
+    await assert.rejects(callTrial('owner', storeA, 'deleteRecord', { id: recordId }, 2), /更新小程序/)
+    trial.inventoryExtensionShops = []
+    const replay = await callTrial('owner', storeA, 'addPurchase', purchase)
+    assert.strictEqual(replay.result.record.id, recordId, '回执只读，关入口后仍能知道先前提交的结果')
+    assert.strictEqual((await callTrial('owner', storeA, 'getRecord', { recordId: recordId }, 2)).record.id, recordId)
+    await assert.rejects(callTrial('owner', storeA, 'addPurchase', Object.assign({}, purchase, {
+      submission: Object.assign({}, request, { id: 'request-02' }) })), /尚未开放/)
+    // 关闭新增入口后，现用正式版仍能照原接口记普通进货。
+    await callTrial('owner', storeA, 'addPurchase', { productId: productId, qty: 1, unitPrice: 5 }, 2)
+    assert.strictEqual(trial.ledgers[storeA].products[0].stock, 13)
+    await callTrial('owner', storeA, 'deleteShop')
+    assert.strictEqual(Object.keys(trial.requests).length, 0, '删店连同回执清理')
+  }
+
   console.log('ledger tests passed')
 })().catch(function (error) {
   console.error(error && error.stack ? error.stack : error)
