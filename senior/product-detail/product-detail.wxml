@@ -8,46 +8,36 @@
     </view>
   </view>
   <block wx:else>
-    <view class="accent-hairline"></view>
-  <view class="card main-card accent-subtle main-card-accent">
-    <view class="thumb" bindtap="previewThumb">
-      <image class="thumb-img" wx:if="{{image && !imageFailed}}" src="{{image}}" mode="aspectFill" binderror="onThumbError" />
-      <view class="thumb-empty" wx:else>
-        <text class="thumb-text">{{thumbText}}</text>
+    <view class="product-head">
+      <button class="product-photo" bindtap="previewThumb" aria-label="查看商品图片">
+        <image wx:if="{{image && !imageFailed}}" src="{{image}}" mode="aspectFill" binderror="onThumbError" />
+        <text wx:else>{{thumbText}}</text>
+      </button>
+      <view><view class="senior-title js-detail-name">{{name}}</view><view class="muted js-detail-meta">{{metaText}}</view></view>
+    </view>
+    <view class="card inventory-hero"><view>商品总库存</view><view class="stock-number">{{totalStock}} 件</view></view>
+    <view class="product-actions">
+      <button class="btn-primary js-detail-sale" bindtap="goSale">卖这个商品</button>
+      <button class="btn-ghost js-detail-purchase" bindtap="goPurchase">进货入库</button>
+    </view>
+    <view class="senior-section">库存操作</view>
+    <view class="card senior-menu">
+      <button bindtap="goStockTake">盘点这个商品 <text>›</text></button>
+      <button bindtap="goAdjust">调整库存件数 <text>›</text></button>
+      <button wx:if="{{canProcess}}" bindtap="goProcess">提前加工 <text>›</text></button>
+      <button wx:if="{{hasSpecs}}" bindtap="goConvert">成品换规格 <text>›</text></button>
+    </view>
+    <view class="senior-section">库存明细</view>
+    <view class="card inventory-lines">
+      <view class="stock-cell js-detail-cell" wx:for="{{stockRows}}" wx:key="id">
+        <text class="js-detail-cell-label">{{item.label}}</text><text class="js-detail-cell-qty">{{item.qtyText}}</text>
       </view>
     </view>
-    <view class="main-col">
-      <view class="name js-detail-name">{{name}}</view>
-      <view class="price js-detail-price accent-fg">¥{{priceText}}</view>
-      <view wx:if="{{metaText}}" class="meta js-detail-meta">{{metaText}}</view>
+    <view class="senior-section">商品资料与调价</view>
+    <view class="card senior-menu">
+      <button class="js-detail-reprice" bindtap="goPrice">默认售价 <text class="js-detail-price">¥{{priceText}} ›</text></button>
+      <button class="js-detail-edit" bindtap="goEditProduct">编辑商品资料 <text>›</text></button>
+      <button bindtap="goProductRecords">查商品流水 <text>›</text></button>
     </view>
-  </view>
-  <view class="card stock-card accent-subtle">
-    <view class="stock-title">库存全景</view>
-    <button wx:if="{{canProcess}}" class="btn-ghost" bindtap="goProcess">提前加工</button>
-    <view wx:if="{{hasSpecs}}" class="gate-row" bindtap="goAdjust">
-      <text class="gate-hint">点规格改件数 · 换规格 / 盘点</text>
-      <view class="gate-chevron"></view>
-    </view>
-    <view class="stock-cell js-detail-cell" wx:for="{{stockRows}}" wx:key="id" bindtap="goAdjust">
-      <view wx:if="{{item.blank}}" class="blank-dot-wrap">
-        <view class="blank-dot"></view>
-      </view>
-      <text class="cell-label js-detail-cell-label {{item.blank ? 'cell-label-blank' : ''}}">{{item.label}}</text>
-      <text class="cell-qty js-detail-cell-qty {{item.blank ? 'cell-qty-blank' : ''}}">{{item.qtyText}}</text>
-      <view class="cell-chevron"></view>
-    </view>
-  </view>
-  <view class="actions">
-    <button class="btn-primary js-detail-sale" bindtap="goSale">去销售</button>
-    <button class="btn-ghost" bindtap="goProductRecords">查商品流水</button>
-      <button class="btn-ghost" bindtap="goStockTake">盘点这个商品</button>
-      <button wx:if="{{hasSpecs}}" class="btn-ghost" bindtap="goConvert">成品换规格</button>
-      <view class="action-strip">
-      <button class="btn-ghost js-detail-purchase" bindtap="goPurchase">去进货</button>
-      <button class="btn-ghost js-detail-reprice" bindtap="goPrice">调价</button>
-      <button class="btn-ghost js-detail-edit" bindtap="goEditProduct">编辑商品</button>
-    </view>
-  </view>
   </block>
 </view>

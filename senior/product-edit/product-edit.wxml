@@ -1,4 +1,5 @@
 <view class="page senior-page">
+  <view class="senior-title form-title">商品资料</view>
   <view class="accent-hairline"></view>
   <view class="card">
     <view class="card-title">基础信息</view>
@@ -6,7 +7,7 @@
       <view class="field-label">商品名称</view>
       <input class="field-input js-pe-name" data-field="name" value="{{name}}" bindinput="onField" placeholder="请输入商品名称" />
       <view class="chips name-chips" wx:if="{{nameSuggest.length}}">
-        <view class="chip js-pe-name-suggest" wx:for="{{nameSuggest}}" wx:key="*this" data-value="{{item}}" bindtap="pickName">{{item}}</view>
+        <view aria-role="button" class="chip js-pe-name-suggest" wx:for="{{nameSuggest}}" wx:key="*this" data-value="{{item}}" bindtap="pickName">{{item}}</view>
       </view>
     </view>
     <view class="field-row">
@@ -54,12 +55,12 @@
     </view>
     <view class="field" wx:if="{{showImage}}">
       <view class="field-label">商品图片</view>
-      <view class="image-add" wx:if="{{!image}}" bindtap="pickImage">＋ 添加图片</view>
+      <view aria-role="button" class="image-add" wx:if="{{!image}}" bindtap="pickImage">＋ 添加图片</view>
       <view class="image-box" wx:else>
         <image class="image-preview" src="{{image}}" mode="aspectFill" binderror="onImageError" />
         <view class="image-ops">
-          <text class="image-link" bindtap="pickImage">换图</text>
-          <text class="image-link danger" bindtap="removeImage">删除</text>
+          <text aria-role="button" class="image-link" bindtap="pickImage">换图</text>
+          <text aria-role="button" class="image-link danger" bindtap="removeImage">删除</text>
         </view>
       </view>
       <view class="field-hint">仅本店成员可见，用于快速认货</view>
@@ -67,15 +68,15 @@
     <view class="muted margin-line accent-fg">单件毛利 ¥{{marginText}} · 毛利率 {{rateText}}</view>
   </view>
   <view class="card fold-card">
-    <view class="fold-row js-pe-fold-spec" data-key="spec" bindtap="toggleFold">
+    <view aria-role="button" class="fold-row js-pe-fold-spec" data-key="spec" bindtap="toggleFold">
       <text class="fold-label">规格 · {{specSummary}}</text>
       <view class="fold-chevron {{specOpen ? 'open' : ''}}"></view>
     </view>
-    <view class="fold-row js-pe-fold-blank" data-key="blank" bindtap="toggleFold">
+    <view aria-role="button" class="fold-row js-pe-fold-blank" data-key="blank" bindtap="toggleFold">
       <text class="fold-label">半成品池 · {{blankSummary}}</text>
       <view class="fold-chevron {{blankOpen ? 'open' : ''}}"></view>
     </view>
-    <view class="fold-row js-pe-fold-sku" data-key="sku" bindtap="toggleFold">
+    <view aria-role="button" class="fold-row js-pe-fold-sku" data-key="sku" bindtap="toggleFold">
       <text class="fold-label">每个规格的库存与价格 · {{skuSummary}}</text>
       <view class="fold-chevron {{skuOpen ? 'open' : ''}}"></view>
     </view>
@@ -85,8 +86,7 @@
     <view class="field">
       <view class="field-label">种类模板</view>
       <view class="chips" wx:if="{{categories.length}}">
-        <view
-          class="chip js-pe-category {{item.on ? 'on' : ''}}"
+        <view aria-role="button" class="chip js-pe-category {{item.on ? 'on' : ''}}"
           wx:for="{{categories}}"
           wx:key="id"
           data-id="{{item.id}}"
@@ -102,7 +102,7 @@
     <view class="chips">
       <view class="chip chip-val js-pe-color-chip" wx:for="{{colors}}" wx:key="*this">
         <text class="chip-text">{{item}}</text>
-        <view class="chip-del js-pe-color-del" data-value="{{item}}" catchtap="removeColor">×</view>
+        <view aria-role="button" class="chip-del js-pe-color-del" data-value="{{item}}" catchtap="removeColor">×</view>
       </view>
       <input
         wx:if="{{adding === 'color'}}"
@@ -115,7 +115,7 @@
         bindblur="commitSpec"
         placeholder="输入取值"
       />
-      <view wx:else class="chip add js-pe-color-add" data-axis="color" bindtap="startAdd">＋ 添加规格值</view>
+      <view aria-role="button" wx:else class="chip add js-pe-color-add" data-axis="color" bindtap="startAdd">＋ 添加规格值</view>
     </view>
     <view class="axis-row">
       <text class="axis-label">规格二</text>
@@ -124,7 +124,7 @@
     <view class="chips last-chips">
       <view class="chip chip-val js-pe-size-chip" wx:for="{{sizes}}" wx:key="*this">
         <text class="chip-text">{{item}}</text>
-        <view class="chip-del js-pe-size-del" data-value="{{item}}" catchtap="removeSize">×</view>
+        <view aria-role="button" class="chip-del js-pe-size-del" data-value="{{item}}" catchtap="removeSize">×</view>
       </view>
       <input
         wx:if="{{adding === 'size'}}"
@@ -137,9 +137,9 @@
         bindblur="commitSpec"
         placeholder="输入取值"
       />
-      <view wx:else class="chip add js-pe-size-add" data-axis="size" bindtap="startAdd">＋ 添加规格值</view>
+      <view aria-role="button" wx:else class="chip add js-pe-size-add" data-axis="size" bindtap="startAdd">＋ 添加规格值</view>
     </view>
-    <view class="link-row js-pe-categories" bindtap="goCategories">
+    <view aria-role="button" class="link-row js-pe-categories" bindtap="goCategories">
       <text class="link-label">管理模板</text>
       <view class="fold-chevron"></view>
     </view>
@@ -148,7 +148,7 @@
     <view class="blank-head">
       <view class="blank-icon"></view>
       <text class="card-title blank-title">半成品池</text>
-      <view class="switch-hit js-pe-blank-switch" bindtap="toggleBlankPool">
+      <view aria-role="button" class="switch-hit js-pe-blank-switch" bindtap="toggleBlankPool">
         <view class="switch {{blankPool ? 'on' : ''}}">
           <view class="switch-knob"></view>
         </view>
@@ -206,7 +206,7 @@
     </block>
     <view class="muted" wx:else>先在「规格」里添加取值，这里会自动列出每一格。</view>
   </view>
-  <view class="danger-link js-pe-remove" wx:if="{{isEdit}}" bindtap="remove">删除商品</view>
+  <view aria-role="button" class="danger-link js-pe-remove" wx:if="{{isEdit}}" bindtap="remove">删除商品</view>
   <canvas type="2d" id="imageCanvas" class="image-canvas"></canvas>
   <view class="save-bar">
     <button class="btn-primary save-btn js-pe-save" disabled="{{saving}}" bindtap="save">{{saving ? '保存中…' : '保存'}}</button>

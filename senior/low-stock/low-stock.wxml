@@ -1,4 +1,5 @@
 <view class="page senior-page">
+  <view class="senior-title form-title">要补货的规格</view>
   <block wx:if="{{pageLoading}}">
     <page-loading />
   </block>
@@ -13,8 +14,7 @@
     <view class="accent-hairline"></view>
     <view class="summary js-low-stock-summary">{{summaryText}}</view>
     <view wx:if="{{rows.length}}" class="card list-card">
-      <view
-        class="restock-row js-restock-row"
+      <view aria-role="button" class="restock-row js-restock-row"
         hover-class="press"
         wx:for="{{rows}}"
         wx:key="key"

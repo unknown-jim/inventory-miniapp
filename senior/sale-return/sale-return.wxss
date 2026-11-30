@@ -206,3 +206,12 @@
   background: var(--color-brand-accent-subtle);
   color: var(--color-brand-accent);
 }
+
+.info-card { margin-top: 14px; }
+.line { flex-wrap: wrap; justify-content: space-between; gap: 10px; }
+.line-col { flex: 0 0 100%; }
+.line-name { font-size: 20px; }
+.return-quantity { font-size: 17px; }
+.step-btn { min-width: 48px; min-height: 48px; }
+.step-input { min-height: 48px; font-size: 20px; }
+.split-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 6px 0; }

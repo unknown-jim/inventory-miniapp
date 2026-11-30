@@ -1,5 +1,6 @@
 
 <view class="page senior-page">
+  <view class="senior-title form-title">客户资料</view>
   <view class="accent-hairline"></view>
   <view class="card accent-subtle">
     <view class="field">

@@ -154,3 +154,11 @@
 .take-diff {
   color: var(--color-brand-accent);
 }
+
+.take-hint { margin: 10px 0; font-size: 17px; }
+.take-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: baseline; padding: 16px 4px; }
+.take-row .blank-dot-wrap { display: none; }
+.take-name { font-size: 20px; min-width: 0; }
+.take-entry { display: flex; gap: 12px; align-items: center; grid-column: span 2; justify-content: space-between; }
+.take-entry input { min-height: 50px; font-size: 20px; width: 48%; }
+.take-diff { grid-column: span 2; width: auto; text-align: left; }

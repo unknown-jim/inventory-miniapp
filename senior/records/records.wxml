@@ -8,13 +8,11 @@
     bindinput="onSearch"
   />
   <view class="window-row">
-    <view
-      class="export-link js-export-open"
+    <view aria-role="button" class="export-link js-export-open"
       hover-class="export-link-press"
       bindtap="openExportSheet"
     >导出 ›</view>
-    <view
-      class="window-pill js-window-pill"
+    <view aria-role="button" class="window-pill js-window-pill"
       hover-class="window-pill-press"
       bindtap="openWindowPicker"
     >{{windowLabel}} ⌄</view>
@@ -40,8 +38,7 @@
   <button class="filter-toggle" bindtap="toggleTypes">流水类型 · {{activeTypeLabel || '全部'}} {{showTypes ? '⌃' : '⌄'}}</button>
   <view wx:if="{{showTypes}}">
     <view class="type-row">
-      <view
-        class="chip type-chip {{type === item.key ? 'on' : ''}}"
+      <view aria-role="button" class="chip type-chip {{type === item.key ? 'on' : ''}}"
         wx:for="{{typeOptions}}"
         wx:key="key"
         data-type="{{item.key}}"
@@ -61,8 +58,7 @@
     <view class="muted">换个单号、客户或商品再搜；也可上滑加载更多后再试。</view>
   </view>
   <view wx:elif="{{visibleList.length}}" class="card records-card">
-    <view
-      class="record-row js-record-item {{item.isOut ? 'js-record-out' : ''}}"
+    <view aria-role="button" class="record-row js-record-item {{item.isOut ? 'js-record-out' : ''}}"
       hover-class="press"
       wx:for="{{visibleList}}"
       wx:key="id"
@@ -91,14 +87,13 @@
   >加载更多</button>
   <view wx:elif="{{loaded && list.length}}" class="foot-note">没有更多了</view>
   <view wx:if="{{showExport}}" class="mask js-export-sheet" bindtap="closeExportSheet">
-    <view class="sheet export-sheet" catchtap="keepExportSheet">
+    <view aria-role="button" class="sheet export-sheet" catchtap="keepExportSheet">
       <view class="grabber"></view>
       <view class="accent-hairline"></view>
       <view class="sheet-title">导出账本</view>
       <view class="sheet-label">时间段</view>
       <view class="chips export-window-chips">
-        <view
-          wx:for="{{exportWindowOptions}}"
+        <view aria-role="button" wx:for="{{exportWindowOptions}}"
           wx:key="key"
           class="chip {{exportWindowKey === item.key ? 'on' : ''}} js-export-window"
           data-key="{{item.key}}"
@@ -107,8 +102,7 @@
       </view>
       <view class="sheet-label">类型</view>
       <view class="chips export-type-chips">
-        <view
-          wx:for="{{exportTypeOptions}}"
+        <view aria-role="button" wx:for="{{exportTypeOptions}}"
           wx:key="key"
           class="chip export-type-chip {{item.on ? 'on' : ''}} js-export-type"
           data-key="{{item.key}}"

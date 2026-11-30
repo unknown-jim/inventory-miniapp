@@ -693,3 +693,19 @@ button::after {
 .senior-page .field-input, .senior-page .search { min-height: 50px; font-size: 18px; }
 .senior-page .btn-primary { min-height: 56px; white-space: normal; }
 .senior-page .btn-ghost, .senior-page .chip { min-height: 48px; white-space: normal; }
+
+.senior-section { font-size: 21px; font-weight: 650; line-height: 1.4; margin: 19px 0 9px; }
+.senior-menu { padding: 0 14px; }
+.senior-menu button, .senior-disclosure { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; margin: 0; background: white; text-align: left; color: #171717; font-size: 18px; line-height: 1.5; border-radius: 0; }
+.senior-menu button::after { border: none; }
+.senior-menu button + button { border-top: 1px solid #e5e5e5; }
+.senior-disclosure { margin: 12px 0; padding: 10px 14px; border-radius: 12px; }
+.senior-disclosure text, .senior-menu button text { flex: none; color: #525252; }
+
+.senior-page .form-title { margin: 0 0 16px; }
+.senior-page .field-row { flex-wrap: wrap; }
+.senior-page .field-row > .field.half { min-width: 120px; }
+.senior-page .chips { row-gap: 8px; }
+.senior-page .btn-row { flex-wrap: wrap; }
+.senior-page .btn-row button { min-width: 112px; }
+.senior-page .row-link, .senior-page .sheet-cancel { min-height: 48px; display: flex; align-items: center; justify-content: center; }

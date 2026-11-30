@@ -1503,6 +1503,10 @@ module.exports = function registerPage(Page) {
           if (this.data.customerId) {
             this.selectCustomer(this.data.customerId)
           }
+          if (this.bookingDone) {
+            this.bookingDone('销售已记账', ['送货单暂时无法生成，请稍后打开本笔流水重打。'], [order])
+            return
+          }
           throw new Error('这笔账已记上，只是打不出单：别再按保存（会记两笔），送货单到流水里重打')
         }
         const slipView = util.withSlipView(order, receivable, store.getProducts(), store.getShopName())
@@ -1524,7 +1528,14 @@ module.exports = function registerPage(Page) {
         }, this.stockPatch(product, sku, [])))
         this.applySettle(this.linePatch([]))
         this.prepareSlipImage(slipView)
-        if (this.bookingDone) this.bookingDone('销售已记账', ['应收 ¥' + util.money(order.amount), '实收 ¥' + util.money(order.paidAmount)], [order], true)
+        if (this.bookingDone) {
+          const added = inventory.toNumber(order.prepayAdded)
+          const cash = inventory.round2(inventory.settledAmount(order) + added)
+          const rows = ['这次收到 ¥' + util.money(cash), '本单还欠 ¥' + slipView.thisDebtText, '应收合计 ¥' + slipView.dueText]
+          if (slipView.hasPrepayUsed) rows.push('已抵预收 ¥' + slipView.prepayUsedText)
+          if (added) rows.push('转入客户预收 ¥' + util.money(added))
+          this.bookingDone('销售已记账', rows, [order], true)
+        }
         if (this.data.customerId) {
           // 重选一次客户：预收余额刚被这一单改过，抵扣默认值要按新余额重算。
           this.selectCustomer(this.data.customerId)

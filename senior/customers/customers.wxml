@@ -1,5 +1,6 @@
 
 <view class="page senior-page">
+  <view class="senior-title form-title">客户与欠款</view>
   <page-loading wx:if="{{pageLoading}}" />
   <view wx:elif="{{loadErrorText}}" class="card empty js-load-error">
     <view class="empty-title js-load-error-title">{{loadErrorTitle}}</view>
@@ -17,7 +18,7 @@
         value="{{keyword}}"
         bindinput="onSearch"
       />
-      <view class="add-btn js-customer-add" bindtap="goAdd">新增客户</view>
+      <view aria-role="button" class="add-btn js-customer-add" bindtap="goAdd">新增客户</view>
     </view>
     <view wx:if="{{list.length}}" class="sum-row js-customer-sum">{{sumText}}</view>
     <view wx:if="{{!list.length}}" class="card empty">
@@ -35,8 +36,7 @@
       </block>
     </view>
     <view wx:else class="card list-card">
-      <view
-        class="crow js-customer-item {{index===0 ? 'crow-first accent-selected' : ''}}"
+      <view aria-role="button" class="crow js-customer-item {{index===0 ? 'crow-first accent-selected' : ''}}"
         wx:for="{{list}}"
         wx:key="id"
         data-id="{{item.id}}"

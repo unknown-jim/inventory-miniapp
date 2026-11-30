@@ -1,5 +1,5 @@
 {
-  "navigationBarTitleText": "今日看板",
+  "navigationBarTitleText": "大字版工作台",
   "usingComponents": {
     "state-blocking": "/components/state-blocking/index",
     "record-sheet": "/components/record-sheet/index"

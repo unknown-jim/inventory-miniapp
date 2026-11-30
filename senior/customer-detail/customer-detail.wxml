@@ -25,22 +25,21 @@
     </view>
   </view>
   <block wx:else>
-    <view class="accent-hairline"></view>
-    <view class="card hero-card accent-subtle js-detail-card">
-      <view class="hero-label">{{cardLabel}}</view>
-      <view class="hero-num {{cardAmountClass}} js-detail-amount">¥{{cardAmountText}}</view>
-      <view wx:if="{{cardHint}}" class="hero-hint js-detail-hint">{{cardHint}}</view>
-      <view class="hero-meta">累计销售 {{saleCount}} 笔 · ¥{{saleAmountText}}</view>
-      <view class="btn-row">
-        <button class="btn-primary hero-btn js-pay-open" bindtap="openPay">收款</button>
-        <button class="hero-ghost js-detail-sale" bindtap="goSale">去销售</button>
-      </view>
-      <view class="card-link js-opening" bindtap="openOpening">记期初欠款（上线前旧账）›</view>
+    <view class="senior-title">{{name}}</view>
+    <view class="card account-card js-detail-card">
+      <view>{{cardLabel}}</view>
+      <view class="account-balance {{cardAmountClass}} js-detail-amount">¥{{cardAmountText}}</view>
+      <view wx:if="{{cardHint}}" class="js-detail-hint">{{cardHint}}</view>
     </view>
-    <view class="section-title"><text>往来记录</text></view>
-    <view wx:if="{{ledger.length}}" class="card list-card">
-      <view
-        class="lrow js-ledger-item"
+    <button class="btn-primary js-pay-open" bindtap="openPay">{{hasDebt ? '收客户的钱' : '收预付款'}}</button>
+    <view class="card senior-menu">
+      <button class="js-detail-sale" bindtap="goSale">给这位客户开单 <text>›</text></button>
+      <button class="js-opening" bindtap="openOpening">记期初欠款 <text>›</text></button>
+    </view>
+    <button class="senior-disclosure" bindtap="toggleHistory">往来记录 <text>{{historyOpen ? '收起' : '查看 ›'}}</text></button>
+    <block wx:if="{{historyOpen}}">
+<view wx:if="{{ledger.length}}" class="card list-card">
+      <view aria-role="button" class="lrow js-ledger-item"
         wx:for="{{ledger}}"
         wx:key="id"
         data-id="{{item.id}}"
@@ -54,12 +53,14 @@
         <view class="lrow-amount">{{item.debtDeltaText}}</view>
       </view>
     </view>
-    <view wx:elif="{{ledgerUnavailable}}" class="card quiet">往来明细没取到。上面的欠款和预收来自服务端，是准的。<text class="link js-ledger-retry" bindtap="retryLedger">重试</text></view>
+    <view wx:elif="{{ledgerUnavailable}}" class="card quiet">往来明细没取到。上面的欠款和预收来自服务端，是准的。<text aria-role="button" class="link js-ledger-retry" bindtap="retryLedger">重试</text></view>
     <view wx:elif="{{ledgerLoading}}" class="card quiet">正在加载…</view>
     <view wx:else class="card quiet">还没有往来记录</view>
     <button wx:if="{{ledger.length && ledgerHasMore && !ledgerLoading}}" class="btn-ghost ledger-more js-ledger-more" bindtap="onLoadMoreLedger">加载更多</button>
     <view wx:if="{{ledger.length && ledgerLoading}}" class="card quiet">正在加载…</view>
     <view wx:elif="{{ledger.length && !ledgerHasMore}}" class="card quiet">没有更多了</view>
+    </block>
+    <view class="senior-section">联系方式</view>
     <view class="card contact-card accent-subtle contact-card-accent">
       <view class="kv">
         <text class="kv-k">电话</text>
@@ -86,7 +87,7 @@
           </view>
         </view>
       </view>
-      <view class="sheet-label">收到多少</view>
+      <view class="sheet-label">这次收到（元）</view>
       <input
         class="amount-input js-pay-amount"
         type="digit"
@@ -95,8 +96,8 @@
         placeholder="输入金额"
       />
       <view wx:if="{{hasDebt}}" class="chips pay-chips">
-        <view class="chip {{payFullOn ? 'on' : ''}} js-pay-full" bindtap="fillPayFull">收满 ¥{{payFullText}}</view>
-        <view class="chip {{payHalfOn ? 'on' : ''}} js-pay-half" bindtap="fillPayHalf">收一半 ¥{{payHalfText}}</view>
+        <view aria-role="button" class="chip {{payFullOn ? 'on' : ''}} js-pay-full" bindtap="fillPayFull">收满 ¥{{payFullText}}</view>
+        <view aria-role="button" class="chip {{payHalfOn ? 'on' : ''}} js-pay-half" bindtap="fillPayHalf">收一半 ¥{{payHalfText}}</view>
       </view>
       <view class="sheet-label">备注</view>
       <input
@@ -111,7 +112,7 @@
         class="btn-primary sheet-cta js-pay-submit"
         bindtap="submitPay"
         disabled="{{!payCanSubmit || paySubmitting}}"
-      >{{payConfirmText}}</button>
+      >核对这笔收款</button>
       <view class="sheet-cancel js-pay-cancel" bindtap="closePay">取消</view>
     </view>
   </view>

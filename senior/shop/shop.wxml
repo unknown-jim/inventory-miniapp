@@ -61,8 +61,7 @@
           wx:if="{{currentRoleText}}"
           class="tag {{isOwner ? 'tag-owner' : 'tag-staff'}}"
         >{{currentRoleText}}</view>
-        <view
-          wx:if="{{isOwner && !renaming}}"
+        <view aria-role="button" wx:if="{{isOwner && !renaming}}"
           class="row-link js-shop-rename"
           hover-class="press"
           bindtap="startRename"
@@ -94,7 +93,7 @@
       <view class="muted">点下面一家店进入，才能记账。</view>
     </view>
     <view wx:if="{{hasCurrentShop}}" class="card list-card">
-      <view class="list-item js-shop-members" hover-class="press" bindtap="goMembers">
+      <view aria-role="button" class="list-item js-shop-members" hover-class="press" bindtap="goMembers">
         <view class="list-main">
           <view class="list-title">成员名单</view>
           <view class="muted">改称呼、加店员、移出店员</view>
@@ -106,8 +105,7 @@
       <text>我加入的店</text>
     </view>
     <view wx:if="{{shops.length}}" class="card list-card">
-      <view
-        class="list-item js-shop-item"
+      <view aria-role="button" class="list-item js-shop-item"
         wx:for="{{shops}}"
         wx:key="id"
         data-id="{{item.id}}"
@@ -128,7 +126,7 @@
       <button class="action gap-top" bindtap="copyOpenid">复制</button>
     </view>
     <view class="card list-card">
-      <view class="list-item js-shop-create-toggle" hover-class="press" bindtap="toggleCreate">
+      <view aria-role="button" class="list-item js-shop-create-toggle" hover-class="press" bindtap="toggleCreate">
         <view class="list-title">再建一家店</view>
         <view class="cell-go">{{showCreate ? '收起' : '展开'}}</view>
       </view>
@@ -145,7 +143,7 @@
         </view>
         <button class="btn-primary gap-top js-shop-create" bindtap="createShop">创建并进入</button>
       </view>
-      <view class="list-item" hover-class="press" bindtap="toggleJoin">
+      <view aria-role="button" class="list-item" hover-class="press" bindtap="toggleJoin">
         <view class="list-title">加入别人的店（把身份码发给店主）</view>
         <view class="cell-go">{{showJoin ? '收起' : '展开'}}</view>
       </view>
@@ -164,7 +162,8 @@
       <button class="btn-primary gap-top" bindtap="migrateLocal">把本机账本上传到当前店</button>
     </view>
     <view wx:if="{{(isOwner && showLedgerReset) || canDeleteShop}}" class="card">
-      <view class="card-label">数据危险区</view>
+      <button class="senior-disclosure" bindtap="toggleDataTools">账本数据管理 <text>{{dataToolsOpen ? '收起' : '展开'}}</text></button>
+      <block wx:if="{{dataToolsOpen}}">
       <block wx:if="{{isOwner && showLedgerReset}}">
         <block wx:if="{{!isEmpty}}">
           <view class="muted gap-top">只清商品、客户、种类模板和流水。店铺和成员还在。</view>
@@ -179,6 +178,7 @@
         <view class="danger-split"></view>
         <view class="muted gap-top">店铺、成员、账本和清空记录都会删掉，不能从本程序找回。</view>
         <button class="danger-solid js-delete-shop" bindtap="deleteShop">删除店铺</button>
+      </block>
       </block>
     </view>
     <view class="safe-area"></view>

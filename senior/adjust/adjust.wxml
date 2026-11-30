@@ -16,8 +16,7 @@
       <view class="field">
         <view class="field-label">调整哪一格</view>
         <view class="chips">
-          <view
-            class="chip {{item.on ? 'on' : ''}}"
+          <view aria-role="button" class="chip {{item.on ? 'on' : ''}}"
             wx:for="{{cellOptions}}"
             wx:key="id"
             data-id="{{item.id}}"
@@ -29,15 +28,14 @@
     <view class="field">
       <view class="field-label">方向</view>
       <view class="seg">
-        <view class="seg-item {{direction === 'in' ? 'on' : ''}}" data-direction="in" bindtap="setDirection">入库</view>
-        <view class="seg-item js-adjust-out {{direction === 'out' ? 'on' : ''}}" data-direction="out" bindtap="setDirection">出库</view>
+        <view aria-role="button" class="seg-item {{direction === 'in' ? 'on' : ''}}" data-direction="in" bindtap="setDirection">入库</view>
+        <view aria-role="button" class="seg-item js-adjust-out {{direction === 'out' ? 'on' : ''}}" data-direction="out" bindtap="setDirection">出库</view>
       </view>
     </view>
     <view class="field">
       <view class="field-label">原因</view>
       <view class="chips">
-        <view
-          class="chip {{item.on ? 'on' : ''}}"
+        <view aria-role="button" class="chip {{item.on ? 'on' : ''}}"
           wx:for="{{reasonOptions}}"
           wx:key="value"
           data-value="{{item.value}}"

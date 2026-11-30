@@ -1,5 +1,6 @@
 
 <view class="page senior-page">
+  <view class="senior-title form-title">店铺成员</view>
   <page-loading wx:if="{{pageLoading}}" />
   <view wx:elif="{{loadErrorText}}" class="card empty js-load-error">
     <view class="empty-title js-load-error-title">{{loadErrorTitle}}</view>
@@ -38,14 +39,12 @@
             class="tag js-member-role {{item.isOwnerRole ? 'tag-owner' : 'tag-staff'}}"
           >{{item.roleTagText}}</view>
           <view class="member-gap"></view>
-          <view
-            wx:if="{{item.canEditName}}"
+          <view aria-role="button" wx:if="{{item.canEditName}}"
             class="row-link js-member-rename"
             data-openid="{{item.openid}}"
             bindtap="startEditName"
           >改称呼</view>
-          <view
-            wx:if="{{isOwner && !item.isMe}}"
+          <view aria-role="button" wx:if="{{isOwner && !item.isMe}}"
             class="row-link danger js-member-remove"
             data-openid="{{item.openid}}"
             bindtap="removeMember"

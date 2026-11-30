@@ -21,9 +21,9 @@
       <button class="add-btn js-product-add" bindtap="goAdd">新增商品</button>
     </view>
     <view class="seg">
-      <view class="seg-item {{filter === 'all' ? 'on' : ''}}" data-filter="all" bindtap="setFilter">全部</view>
-      <view class="seg-item {{filter === 'blank' ? 'on' : ''}}" data-filter="blank" bindtap="setFilter">有半成品</view>
-      <view class="seg-item {{filter === 'low' ? 'on' : ''}}" data-filter="low" bindtap="setFilter">低库存</view>
+      <view aria-role="button" class="seg-item {{filter === 'all' ? 'on' : ''}}" data-filter="all" bindtap="setFilter">全部</view>
+      <view aria-role="button" class="seg-item {{filter === 'blank' ? 'on' : ''}}" data-filter="blank" bindtap="setFilter">有半成品</view>
+      <view aria-role="button" class="seg-item {{filter === 'low' ? 'on' : ''}}" data-filter="low" bindtap="setFilter">低库存</view>
     </view>
   </view>
   <view wx:if="{{!list.length}}" class="card empty">

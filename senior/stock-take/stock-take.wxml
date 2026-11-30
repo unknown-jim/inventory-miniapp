@@ -9,8 +9,8 @@
     </view>
   </view>
   <block wx:else>
-    <view class="accent-hairline"></view>
-    <view class="take-hint muted js-take-hint">只盘这一个商品：账面数自动带出，只改不一样的；没碰的规格不会动</view>
+    <view class="senior-title">盘点 {{productName}}</view>
+    <view class="take-hint muted js-take-hint">填写货架上的实际件数，只需填写有差异的规格。</view>
     <scroll-view
       class="take-list"
       scroll-y
@@ -30,8 +30,9 @@
             </view>
             <text class="take-name js-take-name {{item.blank ? 'take-name-blank' : ''}}">{{item.label}}</text>
             <text class="take-book js-take-book">{{item.bookText}}</text>
+            <view class="take-entry"><text>实点件数</text>
             <input
-              class="take-qty js-take-qty"
+              aria-label="{{item.label}} 实点件数" placeholder="填写件数" class="take-qty js-take-qty"
               type="digit"
               value="{{item.input}}"
               data-index="{{index}}"
@@ -39,6 +40,7 @@
               bindinput="onQtyInput"
               bindfocus="onQtyFocus"
             />
+            </view>
             <text class="take-diff js-take-diff">{{item.diffText}}</text>
           </view>
         </view>
@@ -55,7 +57,7 @@
           class="btn-primary take-submit js-take-submit"
           bindtap="submit"
           disabled="{{!diffCount || submitting}}"
-        >差异 {{diffCount}} 处 · 确认调整</button>
+        >核对 {{diffCount}} 处差异</button>
       </view>
     </view>
   </block>

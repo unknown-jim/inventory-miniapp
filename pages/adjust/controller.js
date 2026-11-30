@@ -202,7 +202,12 @@ module.exports = function registerPage(Page) {
         }
         if (this.data.skuId) payload.skuId = this.data.skuId
         const change = (payload.direction === 'in' ? '增加 ' : '减少 ') + payload.qty + ' 件'
-        if (this.reviewBooking && !(await this.reviewBooking('核对库存调整', [product.name, change]))) return
+        if (this.reviewBooking) {
+          const cell = this.data.cellOptions.find(option => option.id === payload.skuId)
+          const reason = this.data.reasonOptions.find(option => option.value === payload.reason)
+          const rows = [product.name, cell && cell.specText, change, reason && reason.label].filter(Boolean)
+          if (!(await this.reviewBooking('核对库存调整', rows))) return
+        }
         const record = await store.addAdjust(payload)
         if (this.bookingDone) this.bookingDone('库存已调整', [product.name, change], [record])
         this.loadProduct(product.id)

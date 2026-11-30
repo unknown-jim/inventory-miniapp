@@ -1,5 +1,6 @@
 
 <view class="page senior-page">
+  <view class="senior-title form-title">种类模板</view>
   <view class="accent-hairline"></view>
   <view class="tool-row">
     <input
@@ -8,7 +9,7 @@
       value="{{keyword}}"
       bindinput="onSearch"
     />
-    <view class="add-btn js-category-add" bindtap="goAdd">新增种类</view>
+    <view aria-role="button" class="add-btn js-category-add" bindtap="goAdd">新增种类</view>
   </view>
   <view wx:if="{{!list.length}}" class="card empty accent-subtle">
     <view class="empty-icon empty-icon-products"></view>
@@ -27,8 +28,7 @@
       </view>
     </block>
   </view>
-  <view
-    class="card cat-card js-category-item {{index===0 ? 'accent-selected cat-first' : ''}}"
+  <view aria-role="button" class="card cat-card js-category-item {{index===0 ? 'accent-selected cat-first' : ''}}"
     wx:for="{{list}}"
     wx:key="id"
     data-id="{{item.id}}"

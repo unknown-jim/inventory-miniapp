@@ -3861,6 +3861,9 @@ async function run() {
       ['records-more', runRecordsLoadMore],
       ['ledger-more', runCustomerLedgerLoadMore],
       ['senior', runSeniorMode],
+      ['senior-stock', function (mp) {
+        return require('./ui-stock-extensions')(mp, { goto, waitFor, tap, waitPageReady, waitForPage })
+      }],
       ['clear', runNativeClearModal],
       ['shop', runShopAndMembers]
     ]

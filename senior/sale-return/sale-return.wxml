@@ -18,7 +18,7 @@
     </view>
   </view>
   <block wx:else>
-    <view class="accent-hairline"></view>
+    <view class="senior-title">选要退的商品</view>
     <view class="card info-card accent-subtle info-card-accent">
       <view class="kv">
         <text class="kv-k">原单号</text>
@@ -41,22 +41,21 @@
           <view class="line-sub js-return-remain">{{item.metaText}}</view>
           <view class="line-sub">{{item.priceText}}</view>
         </view>
+        <view class="return-quantity">本次退货件数</view>
         <view class="stepper">
-          <view
-            class="step-btn js-return-minus {{item.canDec ? '' : 'off'}}"
+          <view aria-role="button" class="step-btn js-return-minus {{item.canDec ? '' : 'off'}}"
             data-id="{{item.id}}"
             bindtap="stepDown"
           >−</view>
           <input
-            class="step-input js-return-qty {{item.disabled ? 'off' : ''}}"
+            aria-label="{{item.productName}} 本次退货件数" class="step-input js-return-qty {{item.disabled ? 'off' : ''}}"
             type="digit"
             disabled="{{item.disabled}}"
             data-id="{{item.id}}"
             value="{{item.qty}}"
             bindinput="onQty"
           />
-          <view
-            class="step-btn js-return-plus {{item.canInc ? '' : 'off'}}"
+          <view aria-role="button" class="step-btn js-return-plus {{item.canInc ? '' : 'off'}}"
             data-id="{{item.id}}"
             bindtap="stepUp"
           >＋</view>
@@ -71,10 +70,10 @@
     <block wx:else>
       <view class="preview accent-subtle js-return-preview">
         <view class="preview-line">
-          <block wx:for="{{previewParts}}" wx:key="t">
+          <view class="split-line" wx:for="{{previewParts}}" wx:key="t">
             <text class="preview-t">{{item.t}}</text>
             <text class="preview-a {{item.debt ? 'preview-debt' : ''}}">{{item.a}}</text>
-          </block>
+          </view>
         </view>
         <view wx:if="{{previewNote}}" class="preview-note js-return-preview-note">{{previewNote}}</view>
       </view>
@@ -98,7 +97,7 @@
           class="btn-primary submit-btn js-return-submit"
           bindtap="submit"
           disabled="{{!canSubmit || submitting}}"
-        >{{submitText}}</button>
+        >核对退货金额</button>
       </view>
     </view>
   </block>
