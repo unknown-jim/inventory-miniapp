@@ -17,7 +17,7 @@ module.exports = async function runStockExtensions(mp, h) {
     return host.$(selector)
   }
   async function tapAt(page, host, selector, index) {
-    await h.waitFor(page, async function () { return (await host.$(selector)).length > index }, '出现 ' + selector + ' 第 ' + (index + 1) + ' 行')
+    await h.waitFor(page, async function () { return (await host.$$(selector)).length > index }, '出现 ' + selector + ' 第 ' + (index + 1) + ' 行')
     await (await host.$$(selector))[index].tap()
   }
   async function addLine(page, panel, product, target, qty, price) {
