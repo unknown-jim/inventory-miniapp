@@ -347,7 +347,7 @@ module.exports = function registerPage(Page) {
         // 成功之后**不复位 submitting**：页面马上就要退掉，让按钮在这 400ms 里保持
         // 不可点，堵住「连点两次记两笔」。
         if (this.bookingDone) {
-          this.bookingDone('退货已记账', (created || []).map(toastOf), created)
+          this.bookingDone('退货已记账', (created || []).map(toastOf), created, false, this.orderId)
           return
         }
         wx.showToast({ title: toastOf(created && created[0]), icon: 'none' })

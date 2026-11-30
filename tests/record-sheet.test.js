@@ -238,6 +238,7 @@ function saleRecord(id, name, qty, returnedQty) {
 }
 const orderStore = {
   ready: function () { return Promise.resolve(true) },
+  getShopId: function () { return 'shop' },
   listRecords: function () {
     return Promise.resolve({
       records: [
@@ -252,7 +253,29 @@ const orderStore = {
 }
 
 const orderPicker = loadComponent(orderStore, makeWx())
-orderPicker.openOrderPicker().then(function () {
+orderPicker.openOrderPicker().then(async function () {
+  const sales = Array.from({ length: 60 }, function (_, i) { return saleRecord('done-' + i, '已退完', 1, 1) })
+  sales.push(saleRecord('old-1234', '周阿姨', 1, 0))
+  const oldOrder = loadComponent({
+    ready: orderStore.ready, getShopId: orderStore.getShopId,
+    listRecords: async function (options) {
+      const start = Number(options.cursor || 0)
+      const end = start + options.limit
+      return { records: sales.slice(start, end), cursor: String(end), hasMore: end < sales.length }
+    }
+  }, makeWx())
+  oldOrder.properties = { senior: true }
+  await oldOrder.openOrderPicker()
+  assert.strictEqual(oldOrder.data.orders.length, 0)
+  assert.strictEqual(oldOrder.data.hasOlderOrders, true, '最近 60 张都已退完，仍应能查更早的销售单')
+  oldOrder.onOrderSearch({ detail: { value: '周阿姨' } })
+  await oldOrder.loadOlderOrders()
+  assert.strictEqual(oldOrder.data.orders[0].id, 'old-1234')
+  assert.strictEqual(oldOrder.data.hasOlderOrders, false)
+  oldOrder.onOrderSearch({ detail: { value: util.formatDocNo(sales[60], 'S') } })
+  assert.strictEqual(oldOrder.data.orders[0].id, 'old-1234', '详情页显示的单号应搜得到')
+  oldOrder.onOrderSearch({ detail: { value: '无此顾客' } })
+  assert.strictEqual(oldOrder.data.orders.length, 0)
   // Array.from 不能省：组件跑在 vm 沙箱里，沙箱有自己的 Array 构造器，
   // 组件内部 new 出来的数组原型和宿主对不上，deepStrictEqual 会比原型比挂。
   const rows = Array.from(orderPicker.data.orders)

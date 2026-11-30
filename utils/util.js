@@ -402,7 +402,13 @@ function showError(error) {
   wx.showToast({ title: staff.text || '操作失败', icon: 'none' })
 }
 
+function remainingSaleDebt(record) {
+  return Math.max(0, inventory.round2(inventory.toNumber(record.amount) -
+    inventory.creditedAmount(record) - inventory.returnedAmountOfSale(record)))
+}
+
 module.exports = {
+  remainingSaleDebt: remainingSaleDebt,
   money: money,
   formatTime: formatTime,
   formatDate: formatDate,

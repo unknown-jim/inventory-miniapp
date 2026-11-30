@@ -3,8 +3,8 @@ module.exports = function transactionPage(definition) {
   definition.reviewBooking = function (title, rows) {
     return this.selectComponent('#book-review').review(title, rows)
   }
-  definition.bookingDone = function (title, rows, records, showSlip) {
-    this.selectComponent('#book-review').finish(title, rows, records, showSlip)
+  definition.bookingDone = function (title, rows, records, showSlip, sourceSaleId) {
+    this.selectComponent('#book-review').finish(title, rows, records, showSlip, sourceSaleId)
   }
   ;['submit', 'submitPay', 'submitOpening'].forEach(function (key) {
     const submit = definition[key]

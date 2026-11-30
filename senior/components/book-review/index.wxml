@@ -3,6 +3,8 @@
     <view class="review-title">{{title}}</view>
     <view class="review-card"><view class="review-row" wx:for="{{rows}}" wx:key="index">{{item}}</view></view>
     <block wx:if="{{state === 'done'}}">
+      <button wx:if="{{sourceSaleId}}" class="review-button" data-id="{{sourceSaleId}}" bindtap="seeReceipt">查看原销售单</button>
+      <button wx:if="{{collectCustomerId}}" class="review-button" bindtap="collect">去收款</button>
       <button class="review-button" wx:for="{{recordIds}}" wx:key="*this" data-id="{{item}}" bindtap="seeReceipt">
         {{recordIds.length === 1 ? '查看这笔流水' : '查看第 ' + (index + 1) + ' 笔流水'}}
       </button>

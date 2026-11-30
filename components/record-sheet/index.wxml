@@ -134,6 +134,9 @@
     <!-- 退货 › 选原销售单：只列可退 > 0，时间倒序，不开空白退货单 -->
     <block wx:elif="{{step === 'order'}}">
       <view class="rs-title">选择原销售单</view>
+      <view wx:if="{{senior}}" class="rs-search">
+        <input class="rs-search-input" aria-label="查原单" placeholder="输入客户或单号" value="{{orderKeyword}}" bindinput="onOrderSearch" bindconfirm="loadOlderOrders" confirm-type="search" />
+      </view>
       <view class="rs-picker-body">
         <view wx:if="{{loading}}" class="rs-empty">正在读取…</view>
         <block wx:elif="{{orders.length}}">
@@ -157,8 +160,11 @@
         </view>
         </scroll-view>
         </block>
+        <view wx:elif="{{orderLoadError}}" class="rs-empty">读取销售单失败，请重试</view>
+        <view wx:elif="{{senior && (hasOlderOrders || orderKeyword)}}" class="rs-empty">已查的销售单中没有匹配的可退商品</view>
         <view wx:else class="rs-empty" data-tone="accent">没有可退的销售单</view>
       </view>
+      <button wx:if="{{senior && (hasOlderOrders || orderLoadError)}}" class="btn-ghost js-rs-older" disabled="{{loading}}" bindtap="loadOlderOrders">{{orderLoadError ? '重试查询' : '查更早的单'}}</button>
     </block>
 
     <!-- 库存修正 › 选商品：两个落点共用这一个 picker（数量对不上 -> pages/adjust，

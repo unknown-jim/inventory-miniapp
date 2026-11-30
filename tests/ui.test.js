@@ -3008,6 +3008,11 @@ async function runSaleReturn(miniProgram) {
   const a = await returnWholeOrder(miniProgram, credited.id, '挂欠单')
   assert.strictEqual(a.cash, 0, '挂欠单全额退货时不该退现金')
   assert.strictEqual(a.offset, credited.amount, '挂欠单全额退货时应当全部冲欠款')
+  await waitFor(detail, async function () {
+    const data = await detail.data()
+    return data.recordState === 'ready' && data.id === credited.id && !data.canCollect && !data.canReturn
+  }, '退回原销售详情后重新读取已冲清的欠款与可退件数')
+  assert.strictEqual((await detail.$$('.js-go-collect')).length, 0, '已冲清的原单不显示去收款')
   await backToTabRoot(miniProgram)
 
   // 分支二：收讫的那张。这次**直接带 id 进页面**，不再从流水页点 ——

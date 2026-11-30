@@ -22,6 +22,9 @@ module.exports = function registerPage(Page) {
   Page({
     data: {
       id: '',
+      recordState: 'loading',
+      recordError: '',
+      canRetryRecord: false,
       type: '',
       typeText: '',
       isIn: false,
@@ -101,24 +104,38 @@ module.exports = function registerPage(Page) {
     },
 
     async onLoad(query) {
-      if (!(await store.ready())) return
-      await this.loadRecord(query.id)
+      this.requestedId = query.id || ''
+      await this.reloadRecord()
+    },
+
+    async reloadRecord() {
+      this.setData({ recordState: 'loading', recordError: '', canRetryRecord: false })
+      const failure = await store.readyOrFailure()
+      if (failure) {
+        this.setData({ recordState: 'error', recordError: failure.text, canRetryRecord: failure.retryable })
+        return
+      }
+      await this.loadRecord(this.requestedId)
     },
 
     async loadRecord(id) {
+      const version = store.dataVersion()
+      const shopId = store.getShopId()
+      this.setData({ recordState: 'loading' })
       // 分页之后本地缓存里不一定有这条流水（可能是客户页的往来记录，也可能是
       // 流水页翻到第 5 页的那条），一律按 id 去服务端取。
       // try/catch 必须在这里面：onLoad 和 cancelEdit 都是 fire-and-forget，
       // 抛出去没有人接，只会变成一个静默的未处理 rejection。
       let record = null
       try {
-        record = await store.fetchRecord(id)
+        if (id) record = await store.fetchRecord(id)
       } catch (error) {
+        this.setData({ recordState: 'error', recordError: '流水读取失败，请重试', canRetryRecord: true })
         util.showError(error)
         return
       }
-      if (!record) {
-        wx.showToast({ title: '流水不存在', icon: 'none' })
+      if (!record || record.id !== id || shopId !== store.getShopId()) {
+        this.setData({ recordState: 'missing', recordError: '这笔流水已不存在，或属于其他店铺', canRetryRecord: false })
         return
       }
       const view = util.withRecordView(record)
@@ -196,11 +213,8 @@ module.exports = function registerPage(Page) {
       // returned = 这张销售单已退掉的货值（inventory.js:1024）；
       // 当前欠款 = 应收 − credited − returned，夹断到 0
       //   —— 稿 UX注释 n6 4:282 原话「应收−实收−已退，夹断到 0」。
-      const credited = view.isOut ? inventory.creditedAmount(record) : 0
       const returned = view.isOut ? inventory.returnedAmountOfSale(record) : 0
-      const debtNow = view.isOut
-        ? Math.max(0, inventory.round2(inventory.toNumber(record.amount) - credited - returned))
-        : 0
+      const debtNow = view.isOut ? util.remainingSaleDebt(record) : 0
       // 退货去向（稿 13:273「冲欠款 ¥84.00 · 退现金 ¥12.00」）。这两格由服务端在
       // 写退货单时定死（returnCashRefund），本页只是把销售单侧的合计读出来：
       // 冲欠款 = 已退货值 − 已退现金，而已退现金这一半客户端拿不到逐张明细，
@@ -210,6 +224,7 @@ module.exports = function registerPage(Page) {
       const prepayUsed = inventory.round2(inventory.toNumber(record.prepayUsed))
       this.prepayUsed = prepayUsed
       this.setData(Object.assign({
+        recordState: 'ready',
         id: record.id,
         type: record.type,
         typeText: view.typeText,
@@ -277,6 +292,8 @@ module.exports = function registerPage(Page) {
         lines: lines,
         showCustomerPicker: false
       }, this.paidPatch(orderDue, orderPaid)))
+      this.loadedVersion = version
+      this.loadedShop = shopId
     },
 
     // 实收和应收的差额。【G1】「实收不能超过应收」那道闸门已经拆了：
@@ -583,7 +600,11 @@ module.exports = function registerPage(Page) {
     },
 
     async onShow() {
-      if (!(await store.ready())) return
+      if (!this.data.id || this.data.recordState !== 'ready') return
+      if (!this.data.editing && (this.loadedShop !== store.getShopId() || this.loadedVersion !== store.dataVersion())) {
+        await this.reloadRecord()
+        return
+      }
       const selectedCustomerId = getApp().consumeSelectedCustomer()
       if (this.expectCustomer && selectedCustomerId) {
         this.expectCustomer = false

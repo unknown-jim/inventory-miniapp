@@ -1,4 +1,10 @@
 <view class="page">
+  <view wx:if="{{recordState === 'loading'}}" class="card muted" role="status">正在读取流水…</view>
+  <view wx:elif="{{recordState !== 'ready'}}" class="card">
+    <view class="field-label">{{recordError}}</view>
+    <button wx:if="{{canRetryRecord}}" class="btn-ghost" bindtap="reloadRecord">重试</button>
+  </view>
+  <block wx:else>
   <view class="accent-hairline"></view>
   <!-- 单据信息卡。稿 card/单据信息 4:195：row/type（tag + 单号）+ 三行 kv。
        kv 的 k 定宽 56px = 112rpx（稿 4:200 / 4:203 / 4:206 逐个实读）。
@@ -362,5 +368,6 @@
     bind:stylechange="onSlipStyleChange"
   />
   <canvas type="2d" id="slipCanvas" class="slip-canvas" style="width: {{slipCanvasWidth}}px; height: {{slipCanvasHeight}}px;"></canvas>
+  </block>
 </view>
 <confirm-dialog id="confirmDialog" />

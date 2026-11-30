@@ -104,7 +104,57 @@ async function verifyReview() {
   dialog.seeReceipt({ currentTarget: { dataset: { id: 'sale-123' } } })
   assert.strictEqual(calls.pop().url, '/senior/record-edit/record-edit?id=sale-123')
 }
-verifyReview().then(() => console.log('senior-ui tests passed')).catch(error => {
+async function verifyReturnLinks() {
+  const store = require('../utils/store')
+  let version = 0
+  let sale = {
+    id: 'sale-1', type: 'out', customerId: 'customer-1', amount: 352, paidAmount: 268,
+    createdAt: 1, lines: [
+      { lineId: 'l1', qty: 2, unitPrice: 128, productName: '四件套' },
+      { lineId: 'l2', qty: 1, unitPrice: 96, productName: '窗帘布' }
+    ]
+  }
+  store.getShopId = () => 'test-shop'
+  store.dataVersion = () => version
+  store.readyOrFailure = async () => null
+  store.fetchRecord = async () => sale
+  store.whoami = async () => ''
+  store.listMembers = async () => ({ members: [] })
+  wx.setNavigationBarTitle = () => {}
+  global.getApp = () => ({ consumeSelectedCustomer: () => '' })
+  let page
+  require('../pages/record-edit/controller')(definition => { page = definition })
+  page.setData = function (data) { Object.assign(this.data, data) }
+  await page.onLoad({ id: sale.id })
+  assert.strictEqual(page.data.recordState, 'ready')
+  assert.strictEqual(page.data.debtNowAmountText, '84.00')
+  await dialog.finish('部分退货', [], [{ id: 'return-0' }], false, sale.id)
+  assert.strictEqual(dialog.data.collectCustomerId, 'customer-1')
+  sale.lines[1].returnedQty = 1
+  sale.lines[1].returnedAmount = 96
+  version++
+  await page.onShow()
+  assert.strictEqual(page.data.canCollect, false)
+  assert.strictEqual(page.data.debtNowText, '¥0.00（已清）')
+  await dialog.finish('退货已记账', [], [{ id: 'return-1' }], false, sale.id)
+  assert.strictEqual(dialog.data.sourceSaleId, 'sale-1')
+  assert.deepStrictEqual(dialog.data.recordIds, ['return-1'])
+  assert.strictEqual(dialog.data.collectCustomerId, '')
+  page.data.editing = true
+  page.data.remark = '还没提交'
+  version++
+  await page.onShow()
+  assert.strictEqual(page.data.remark, '还没提交')
+  page.data.editing = false
+  sale = null
+  await page.onShow()
+  assert.strictEqual(page.data.recordState, 'missing')
+  store.readyOrFailure = async () => ({ retryable: true, text: '网络异常' })
+  await page.reloadRecord()
+  assert.strictEqual(page.data.recordState, 'error')
+  assert.strictEqual(page.data.canRetryRecord, true)
+}
+verifyReview().then(verifyReturnLinks).then(() => console.log('senior-ui tests passed')).catch(error => {
   console.error(error)
   process.exitCode = 1
 })

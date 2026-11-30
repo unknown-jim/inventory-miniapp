@@ -1,4 +1,10 @@
 <view class="page senior-page">
+  <view wx:if="{{recordState === 'loading'}}" class="card muted" role="status">正在读取流水…</view>
+  <view wx:elif="{{recordState !== 'ready'}}" class="card">
+    <view class="field-label">{{recordError}}</view>
+    <button wx:if="{{canRetryRecord}}" class="btn-ghost" bindtap="reloadRecord">重试</button>
+  </view>
+  <block wx:else>
   <view class="accent-hairline"></view>
   <view class="card info-card accent-subtle info-card-accent">
     <view class="info-head">
@@ -314,5 +320,6 @@
     bind:stylechange="onSlipStyleChange"
   />
   <canvas type="2d" id="slipCanvas" class="slip-canvas" style="width: {{slipCanvasWidth}}px; height: {{slipCanvasHeight}}px;"></canvas>
+  </block>
 </view>
 <confirm-dialog id="confirmDialog" />
