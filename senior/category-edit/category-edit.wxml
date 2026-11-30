@@ -1,0 +1,114 @@
+
+<view class="page senior-page">
+  <view class="accent-hairline"></view>
+  <view class="field">
+    <view class="field-label">种类名称</view>
+    <input
+      class="field-input js-ce-name"
+      data-field="name"
+      value="{{name}}"
+      bindinput="onField"
+      placeholder="例如 四件套、窗帘布"
+    />
+  </view>
+  <view class="field-label chips-label">商品名待选项</view>
+  <view class="chips">
+    <view class="chip chip-val js-ce-name-chip" wx:for="{{names}}" wx:key="*this">
+      <text class="chip-text">{{item}}</text>
+      <view class="chip-del js-ce-name-del" data-value="{{item}}" catchtap="removeName">×</view>
+    </view>
+    <input
+      wx:if="{{adding === 'name'}}"
+      class="chip-input js-ce-name-input"
+      value="{{nameInput}}"
+      focus="{{true}}"
+      data-field="nameInput"
+      bindinput="onField"
+      bindconfirm="commitName"
+      bindblur="commitName"
+      placeholder="输入商品名"
+    />
+    <view wx:else class="chip add js-ce-name-add" data-add="name" bindtap="startAdd">＋ 添加</view>
+  </view>
+  <view class="field-label chips-label">规格一</view>
+  <input
+    class="field-input js-ce-axis1"
+    data-field="specAxis1"
+    value="{{specAxis1}}"
+    bindinput="onField"
+    placeholder="如 颜色、口味"
+  />
+  <view class="chips">
+    <view class="chip chip-val js-ce-color-chip" wx:for="{{colors}}" wx:key="*this">
+      <text class="chip-text">{{item}}</text>
+      <view class="chip-del js-ce-color-del" data-value="{{item}}" catchtap="removeColor">×</view>
+    </view>
+    <input
+      wx:if="{{adding === 'color'}}"
+      class="chip-input js-ce-spec-input"
+      value="{{colorInput}}"
+      focus="{{true}}"
+      data-field="colorInput"
+      bindinput="onField"
+      bindconfirm="commitColor"
+      bindblur="commitColor"
+      placeholder="输入取值"
+    />
+    <view wx:else class="chip add js-ce-color-add" data-add="color" bindtap="startAdd">＋ 添加</view>
+  </view>
+  <view class="field-label chips-label">规格二</view>
+  <input
+    class="field-input js-ce-axis2"
+    data-field="specAxis2"
+    value="{{specAxis2}}"
+    bindinput="onField"
+    placeholder="如 尺码、容量（可空）"
+  />
+  <view class="chips">
+    <view class="chip chip-val js-ce-size-chip" wx:for="{{sizes}}" wx:key="*this">
+      <text class="chip-text">{{item}}</text>
+      <view class="chip-del js-ce-size-del" data-value="{{item}}" catchtap="removeSize">×</view>
+    </view>
+    <input
+      wx:if="{{adding === 'size'}}"
+      class="chip-input js-ce-spec-input"
+      value="{{sizeInput}}"
+      focus="{{true}}"
+      data-field="sizeInput"
+      bindinput="onField"
+      bindconfirm="commitSize"
+      bindblur="commitSize"
+      placeholder="输入取值"
+    />
+    <view wx:else class="chip add js-ce-size-add" data-add="size" bindtap="startAdd">＋ 添加</view>
+  </view>
+  <view wx:if="{{hasSpecs}}" class="switch-row">
+    <view class="switch-cell">
+      <view class="switch-text">
+        <view class="switch-t">默认带半成品池</view>
+        <view class="switch-s">新建档默认开</view>
+      </view>
+      <view class="switch-hit js-ce-blank-switch" bindtap="toggleBlank">
+        <view class="switch {{blankPool ? 'on' : ''}}">
+          <view class="switch-knob"></view>
+        </view>
+      </view>
+    </view>
+    <view class="switch-cell">
+      <view class="switch-text">
+        <view class="switch-t">各规格同价</view>
+        <view class="switch-s">建档只填一次价</view>
+      </view>
+      <view class="switch-hit js-ce-shared-switch" bindtap="toggleShared">
+        <view class="switch {{sharedPrice ? 'on' : ''}}">
+          <view class="switch-knob"></view>
+        </view>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{isEdit}}" class="danger-link js-ce-remove" bindtap="remove">删除种类</view>
+  <view class="save-bar">
+    <button class="btn-primary save-btn js-ce-save" bindtap="save">保存</button>
+  </view>
+</view>
+<confirm-dialog id="confirmDialog" />

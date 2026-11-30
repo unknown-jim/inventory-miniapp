@@ -30,6 +30,7 @@
 
   <view class="card stock-card accent-subtle">
     <view class="stock-title">库存全景</view>
+    <button wx:if="{{canProcess}}" class="btn-ghost" bindtap="goProcess">提前加工</button>
     <view wx:if="{{hasSpecs}}" class="gate-row" bindtap="goAdjust">
       <text class="gate-hint">点规格改件数 · 换规格 / 盘点</text>
       <view class="gate-chevron"></view>

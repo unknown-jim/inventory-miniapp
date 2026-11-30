@@ -22,6 +22,7 @@ Component({
     styleIsolation: 'apply-shared'
   },
   properties: {
+    senior: Boolean,
     show: {
       type: Boolean,
       value: false,
@@ -92,7 +93,7 @@ Component({
     _go(url) {
       this.onClose()
       wx.navigateTo({
-        url: url,
+        url: require('../../utils/ui-navigation').destination(url, this.properties && this.properties.senior),
         fail: function (error) {
           util.showError(error)
         }

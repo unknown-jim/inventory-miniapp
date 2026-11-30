@@ -5,6 +5,7 @@ const path = require('path')
 const root = path.join(__dirname, '..')
 
 function read(rel) {
+  if (/^pages\/.*\.js$/.test(rel)) return require('./read-page-source')(path.join(root, rel))
   return fs.readFileSync(path.join(root, rel), 'utf8')
 }
 

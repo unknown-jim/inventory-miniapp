@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "今日看板",
+  "usingComponents": {
+    "state-blocking": "/components/state-blocking/index",
+    "record-sheet": "/components/record-sheet/index"
+  }
+}

@@ -11,6 +11,9 @@
      删除店铺 7:212 实心红 强于 清空 4:574 白底红描边 强于 移出成员（在成员页）红字链。
      恢复清空前数据 4:576 是白底中性描边，它是撤销路径不是破坏动作，不进红档。 -->
 <view class="page">
+  <button class="display-setting" bindtap="chooseDisplay" aria-label="界面模式，当前为标准版">
+    <text>界面模式</text><text>标准版 ›</text>
+  </button>
   <block wx:if="{{pageLoading}}">
     <page-loading />
   </block>

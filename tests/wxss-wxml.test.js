@@ -60,7 +60,7 @@ function rel(file) {
 // 收集范围：pages/** 与 components/** 下的全部 wxss/wxml，外加根上的 app.wxss。
 // **不要**收 node_modules 和 miniprogram_npm：那不是我们写的。
 function collect(ext) {
-  const files = walk(path.join(root, 'pages'), []).concat(walk(path.join(root, 'components'), []))
+  const files = ['pages', 'components', 'senior'].flatMap(dir => walk(path.join(root, dir), []))
   const hit = files.filter(function (file) {
     return file.toLowerCase().endsWith(ext)
   })

@@ -1,0 +1,106 @@
+
+<view class="page senior-page">
+  <page-loading wx:if="{{pageLoading}}" />
+  <view wx:elif="{{loadErrorText}}" class="card empty js-return-error">
+    <view class="empty-title">打不开这张单</view>
+    <view class="muted">{{loadErrorText}}</view>
+    <view class="empty-actions">
+      <button
+        wx:if="{{loadErrorRetry}}"
+        class="btn-primary js-return-retry"
+        bindtap="reload"
+      >重试</button>
+      <button
+        wx:else
+        class="back-btn js-return-error-back"
+        bindtap="backToSale"
+      >返回</button>
+    </view>
+  </view>
+  <block wx:else>
+    <view class="accent-hairline"></view>
+    <view class="card info-card accent-subtle info-card-accent">
+      <view class="kv">
+        <text class="kv-k">原单号</text>
+        <text class="kv-v js-return-docno">{{docNoText}}</text>
+      </view>
+      <view class="kv">
+        <text class="kv-k">客户</text>
+        <text class="kv-v js-return-customer">{{customerName}}</text>
+      </view>
+      <view class="kv">
+        <text class="kv-k">时间</text>
+        <text class="kv-v">{{timeText}}</text>
+      </view>
+    </view>
+    <view class="card line-card">
+      <view class="line js-return-line" wx:for="{{lines}}" wx:key="id">
+        <view class="line-col">
+          <view class="line-name js-return-name">{{item.productName}}</view>
+          <view wx:if="{{item.specText}}" class="line-sub">{{item.specText}}</view>
+          <view class="line-sub js-return-remain">{{item.metaText}}</view>
+          <view class="line-sub">{{item.priceText}}</view>
+        </view>
+        <view class="stepper">
+          <view
+            class="step-btn js-return-minus {{item.canDec ? '' : 'off'}}"
+            data-id="{{item.id}}"
+            bindtap="stepDown"
+          >−</view>
+          <input
+            class="step-input js-return-qty {{item.disabled ? 'off' : ''}}"
+            type="digit"
+            disabled="{{item.disabled}}"
+            data-id="{{item.id}}"
+            value="{{item.qty}}"
+            bindinput="onQty"
+          />
+          <view
+            class="step-btn js-return-plus {{item.canInc ? '' : 'off'}}"
+            data-id="{{item.id}}"
+            bindtap="stepUp"
+          >＋</view>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{allZero}}" class="card empty ret-empty accent-subtle js-return-empty">
+      <view class="empty-icon empty-icon-products"></view>
+      <view class="empty-title">这张单已经退完</view>
+      <view class="muted">没有可退的件数</view>
+    </view>
+    <block wx:else>
+      <view class="preview accent-subtle js-return-preview">
+        <view class="preview-line">
+          <block wx:for="{{previewParts}}" wx:key="t">
+            <text class="preview-t">{{item.t}}</text>
+            <text class="preview-a {{item.debt ? 'preview-debt' : ''}}">{{item.a}}</text>
+          </block>
+        </view>
+        <view wx:if="{{previewNote}}" class="preview-note js-return-preview-note">{{previewNote}}</view>
+      </view>
+      <input
+        class="remark-input js-return-remark"
+        value="{{remark}}"
+        bindinput="onRemark"
+        placeholder="备注（可选，如「拉链坏了」）"
+      />
+    </block>
+    <view class="cta-hold"></view>
+    <view class="cta-bar">
+      <view class="cta-inner">
+        <button
+          wx:if="{{allZero}}"
+          class="back-btn js-return-back"
+          bindtap="backToSale"
+        >返回销售详情</button>
+        <button
+          wx:else
+          class="btn-primary submit-btn js-return-submit"
+          bindtap="submit"
+          disabled="{{!canSubmit || submitting}}"
+        >{{submitText}}</button>
+      </view>
+    </view>
+  </block>
+</view>
+<book-review id="book-review" />

@@ -21,7 +21,7 @@ function walkDir(dir, out) {
 
 function collectSources() {
   const files = []
-  ;['pages', 'utils', 'styles', 'components'].forEach(function (dir) {
+  ;['pages', 'senior', 'utils', 'styles', 'components'].forEach(function (dir) {
     const full = path.join(root, dir)
     if (fs.existsSync(full)) walkDir(full, files)
   })
@@ -318,6 +318,7 @@ const missingComponentFiles = []
 const usedComponents = {}
 const pageJsonFiles = []
 walkDir(path.join(root, 'pages'), pageJsonFiles)
+walkDir(path.join(root, 'senior'), pageJsonFiles)
 pageJsonFiles.forEach(function (file) {
   if (path.extname(file) !== '.json') return
   const json = JSON.parse(fs.readFileSync(file, 'utf8'))

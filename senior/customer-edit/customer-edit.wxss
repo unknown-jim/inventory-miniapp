@@ -1,0 +1,36 @@
+.last {
+  margin-bottom: 0;
+}
+.danger-card {
+  margin-top: var(--gap);
+}
+.danger-off {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  font-size: var(--fs-body);
+  color: var(--color-neutral-600);
+  opacity: 1;
+}
+.danger-note {
+  margin-top: var(--space-xs);
+  font-size: var(--fs-caption);
+  color: var(--color-neutral-500);
+  line-height: 1.5;
+}
+.cta-hold {
+  height: calc(env(safe-area-inset-bottom) + 160rpx);
+}
+.cta-bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  background: var(--color-bg-card);
+  border-top: 2rpx solid var(--color-border-default);
+}
+.cta-inner {
+  padding: var(--space-sm) var(--page-pad) calc(env(safe-area-inset-bottom) + var(--space-lg));
+}
+.chip.on { background: var(--color-brand-accent-subtle); color: var(--color-brand-accent); }

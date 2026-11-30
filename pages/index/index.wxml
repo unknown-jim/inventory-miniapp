@@ -1,4 +1,9 @@
 <view class="page">
+  <view wx:if="{{displayHint}}" class="display-hint" aria-live="polite">
+    <text>试试大字版？</text>
+    <button class="hint-switch" bindtap="useSenior">切换</button>
+    <button class="hint-close" aria-label="关闭提示" bindtap="dismissHint">×</button>
+  </view>
   <block wx:if="{{pageLoading}}">
     <!-- 稿 Screen/00b 看板骨架 13:216 的 content 13:219：8 条 neutral/200 灰条、r8，
          外框 gap 10。几何逐条对 Screen/01 现布局（caption 13:170）。 -->

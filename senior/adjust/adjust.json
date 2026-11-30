@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "库存调整",
+  "usingComponents": {
+    "book-review": "/senior/components/book-review/index"
+  }
+}

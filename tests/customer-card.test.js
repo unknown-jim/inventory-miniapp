@@ -32,8 +32,8 @@ const assert = require('assert')
 const fs = require('fs')
 const path = require('path')
 
-const src = fs.readFileSync(
-  path.join(__dirname, '..', 'pages', 'customer-detail', 'customer-detail.js'), 'utf8')
+const src = require('./read-page-source')(
+  path.join(__dirname, '..', 'pages', 'customer-detail', 'customer-detail.js'))
 
 // 从源码里抠出 cardOf 的真身，不复刻一份——复刻的那份改了这里不会知道。
 // 用 indexOf 找而不是正则：本文件第一版用 new RegExp 写判据，写文件的工具把反斜杠折掉

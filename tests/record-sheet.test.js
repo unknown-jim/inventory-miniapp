@@ -91,6 +91,7 @@ function loadComponent(storeStub, wxStub) {
     console: console,
     wx: wxStub,
     require: function (id) {
+      if (id.indexOf('ui-navigation') >= 0) return require('../utils/ui-navigation')
       if (id.indexOf('store') >= 0) return storeStub
       if (id.indexOf('inventory') >= 0) return inventory
       if (id.indexOf('util') >= 0) return util

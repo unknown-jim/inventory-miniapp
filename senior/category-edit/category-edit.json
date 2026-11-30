@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "种类模板",
+  "usingComponents": {
+    "confirm-dialog": "/components/confirm-dialog/index"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "销售出库",
+  "usingComponents": {
+    "page-loading": "/components/page-loading/index",
+    "slip-overlay": "/components/slip-overlay/index",
+    "confirm-dialog": "/components/confirm-dialog/index",
+    "book-review": "/senior/components/book-review/index"
+  }
+}

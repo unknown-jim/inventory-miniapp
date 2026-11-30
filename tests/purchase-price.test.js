@@ -25,7 +25,7 @@ const util = require('../utils/util')
 // Node 里执行。这样断言盯的是源码本身，不是一份转写。
 // ===========================================================================
 
-const purchaseJs = fs.readFileSync(path.join(__dirname, '../pages/purchase/purchase.js'), 'utf8')
+const purchaseJs = require('./read-page-source')(path.join(__dirname, '../pages/purchase/purchase.js'))
 
 function idFactory() {
   let n = 0

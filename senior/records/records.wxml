@@ -1,0 +1,158 @@
+<view class="page senior-page">
+  <view class="senior-title">查流水</view>
+  <input
+    class="search records-search js-records-search"
+    placeholder="搜索已加载流水中的客户、商品或单号"
+    value="{{keyword}}"
+    confirm-type="search"
+    bindinput="onSearch"
+  />
+  <view class="window-row">
+    <view
+      class="export-link js-export-open"
+      hover-class="export-link-press"
+      bindtap="openExportSheet"
+    >导出 ›</view>
+    <view
+      class="window-pill js-window-pill"
+      hover-class="window-pill-press"
+      bindtap="openWindowPicker"
+    >{{windowLabel}} ⌄</view>
+  </view>
+  <view class="summary-row summary-accent accent-subtle accent-rail-wrap"><view class="accent-rail"></view><view class="accent-rail-body summary-row-body">
+    <view class="summary-col">
+      <view class="summary-label">进货</view>
+      <view class="summary-num accent-fg js-summary-purchase">{{purchaseText}}</view>
+    </view>
+    <view class="summary-col">
+      <view class="summary-label">销售（应收）</view>
+      <view class="summary-num accent-fg js-summary-sales">{{salesText}}</view>
+    </view>
+    <view class="summary-col">
+      <view class="summary-label">毛利</view>
+      <view class="summary-num profit accent-fg js-summary-profit">{{profitText}}</view>
+    </view>
+  </view>
+  </view>
+  <view wx:if="{{aggregatesStale}}" class="stale-hint js-aggregates-stale">
+    云端汇总核对中，数字可能短暂不准
+  </view>
+  <button class="filter-toggle" bindtap="toggleTypes">流水类型 · {{activeTypeLabel || '全部'}} {{showTypes ? '⌃' : '⌄'}}</button>
+  <view wx:if="{{showTypes}}">
+    <view class="type-row">
+      <view
+        class="chip type-chip {{type === item.key ? 'on' : ''}}"
+        wx:for="{{typeOptions}}"
+        wx:key="key"
+        data-type="{{item.key}}"
+        bindtap="setType"
+      >{{item.label}}</view>
+    </view>
+  </view>
+  <page-loading wx:if="{{loading && !loaded}}" />
+  <view wx:elif="{{loaded && !list.length}}" class="card empty js-records-empty">
+    <view class="empty-icon empty-icon-records"></view>
+    <view class="empty-title">还没有流水</view>
+    <view class="muted">记一笔就有了</view>
+  </view>
+  <view wx:elif="{{loaded && list.length && !visibleList.length}}" class="card empty js-records-search-empty">
+    <view class="empty-icon empty-icon-records"></view>
+    <view class="empty-title">没有匹配的流水</view>
+    <view class="muted">换个单号、客户或商品再搜；也可上滑加载更多后再试。</view>
+  </view>
+  <view wx:elif="{{visibleList.length}}" class="card records-card">
+    <view
+      class="record-row js-record-item {{item.isOut ? 'js-record-out' : ''}}"
+      hover-class="press"
+      wx:for="{{visibleList}}"
+      wx:key="id"
+      data-id="{{item.id}}"
+      bindtap="onRecordTap"
+    >
+      <text class="tag {{item.tagClass}}">{{item.typeText}}</text>
+      <view class="record-col">
+        <view class="record-head">
+          <view class="record-title">{{item.rowTitle}}</view>
+          <view wx:if="{{item.hasAmount}}" class="record-amount">{{item.amountSigned}}</view>
+        </view>
+        <view class="record-sub">{{item.rowSub}}</view>
+        <view
+          wx:if="{{item.noteText}}"
+          class="record-note {{item.noteDebt ? 'debt' : ''}}"
+        >{{item.noteText}}</view>
+      </view>
+    </view>
+  </view>
+  <view wx:if="{{loaded && list.length && loading}}" class="foot-note">正在加载…</view>
+  <button
+    wx:elif="{{loaded && list.length && hasMore}}"
+    class="btn-ghost load-more js-load-more"
+    bindtap="onLoadMore"
+  >加载更多</button>
+  <view wx:elif="{{loaded && list.length}}" class="foot-note">没有更多了</view>
+  <view wx:if="{{showExport}}" class="mask js-export-sheet" bindtap="closeExportSheet">
+    <view class="sheet export-sheet" catchtap="keepExportSheet">
+      <view class="grabber"></view>
+      <view class="accent-hairline"></view>
+      <view class="sheet-title">导出账本</view>
+      <view class="sheet-label">时间段</view>
+      <view class="chips export-window-chips">
+        <view
+          wx:for="{{exportWindowOptions}}"
+          wx:key="key"
+          class="chip {{exportWindowKey === item.key ? 'on' : ''}} js-export-window"
+          data-key="{{item.key}}"
+          bindtap="onExportWindow"
+        >{{item.key === 'follow' ? windowLabel : item.label}}</view>
+      </view>
+      <view class="sheet-label">类型</view>
+      <view class="chips export-type-chips">
+        <view
+          wx:for="{{exportTypeOptions}}"
+          wx:key="key"
+          class="chip export-type-chip {{item.on ? 'on' : ''}} js-export-type"
+          data-key="{{item.key}}"
+          bindtap="onExportType"
+        >
+          <text class="export-check">{{item.on ? '✓' : ''}}</text>
+          <text>{{item.label}}</text>
+        </view>
+      </view>
+      <view class="export-preview accent-subtle">
+        <view class="accent-rail-wrap">
+          <view class="accent-rail"></view>
+          <view class="accent-rail-body">
+            <view class="export-preview-title">{{exportPreviewTitle}}</view>
+            <view
+              wx:for="{{exportPreviewLines}}"
+              wx:key="*this"
+              class="export-preview-line"
+            >{{item}}</view>
+            <view class="export-preview-hint muted">{{exportPreviewHint}}</view>
+          </view>
+        </view>
+      </view>
+      <button
+        class="btn-primary sheet-cta js-export-share"
+        bindtap="onExportShare"
+        loading="{{exportBusy}}"
+        disabled="{{exportBusy}}"
+      >生成并分享</button>
+      <button
+        class="btn-ghost sheet-cta export-save-btn js-export-save"
+        bindtap="onExportSaveImage"
+        loading="{{exportBusy}}"
+        disabled="{{exportBusy}}"
+      >保存图片</button>
+      <view class="sheet-cancel js-export-cancel" bindtap="closeExportSheet">取消</view>
+    </view>
+  </view>
+  <canvas
+    type="2d"
+    id="exportCanvas"
+    class="export-canvas"
+    style="width: {{exportCanvasCssW}}px; height: {{exportCanvasCssH}}px;"
+  ></canvas>
+  <view class="record-fab js-record-fab" hover-class="record-fab-press" aria-role="button" bindtap="openRecordSheet">记一笔</view>
+  <record-sheet senior="{{true}}" id="record-sheet" show="{{showRecordSheet}}" bindclose="closeRecordSheet" />
+</view>

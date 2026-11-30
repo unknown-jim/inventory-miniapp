@@ -1,0 +1,43 @@
+
+<view class="page senior-page">
+  <view class="accent-hairline"></view>
+  <view class="tool-row">
+    <input
+      class="search js-category-search"
+      placeholder="搜索种类 / 商品名"
+      value="{{keyword}}"
+      bindinput="onSearch"
+    />
+    <view class="add-btn js-category-add" bindtap="goAdd">新增种类</view>
+  </view>
+  <view wx:if="{{!list.length}}" class="card empty accent-subtle">
+    <view class="empty-icon empty-icon-products"></view>
+    <block wx:if="{{total > 0}}">
+      <view class="empty-title">没有匹配的种类</view>
+      <view class="muted">{{missText}}</view>
+      <view class="empty-actions">
+        <button class="btn-ghost js-category-clear" bindtap="clearSearch">清空搜索</button>
+      </view>
+    </block>
+    <block wx:else>
+      <view class="empty-title">还没有种类模板</view>
+      <view class="muted">种类只用来带出名称和规格待选项，可改、可删、可再加。不是库存分类。</view>
+      <view class="empty-actions">
+        <button class="btn-primary js-category-seed" bindtap="goAdd">新增种类</button>
+      </view>
+    </block>
+  </view>
+  <view
+    class="card cat-card js-category-item {{index===0 ? 'accent-selected cat-first' : ''}}"
+    wx:for="{{list}}"
+    wx:key="id"
+    data-id="{{item.id}}"
+    bindtap="goEdit"
+  >
+    <view class="cat-top">
+      <view class="cat-name js-category-name">{{item.name}}</view>
+      <text class="tag {{item.tagClass}}">{{item.kindTag}}</text>
+    </view>
+    <view class="muted cat-sum">{{item.summary}}</view>
+  </view>
+</view>

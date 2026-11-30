@@ -27,6 +27,7 @@ function walk(dir, out) {
 
 const files = []
 walk(path.join(root, 'pages'), files)
+walk(path.join(root, 'senior'), files)
 walk(path.join(root, 'utils'), files)
 const appJs = path.join(root, 'app.js')
 if (fs.existsSync(appJs)) files.push(appJs)
@@ -96,6 +97,7 @@ const DEAD_STORE_API = /store\s*\.\s*(getRecords|recordsForMoney|getRecord)\s*\(
 // 删掉更是把真禁令拆了。utils/ 这扇门由下面 T-S3b 的转发禁令单独把守。
 const pageFiles = []
 walk(path.join(root, 'pages'), pageFiles)
+walk(path.join(root, 'senior'), pageFiles)
 walk(path.join(root, 'components'), pageFiles)
 if (fs.existsSync(appJs)) pageFiles.push(appJs)
 

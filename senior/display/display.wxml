@@ -1,0 +1,11 @@
+<view class="page {{current === 'senior' ? 'senior-page' : ''}}">
+  <view class="mode-group">
+    <button class="mode-option js-standard-mode" data-mode="standard" bindtap="choose" aria-label="标准版，{{current === 'standard' ? '当前使用' : '切换到标准版'}}">
+      <text>标准版</text><text class="mode-status">{{current === 'standard' ? '✓ 当前使用' : '切换'}}</text>
+    </button>
+    <button class="mode-option js-senior-mode" data-mode="senior" bindtap="choose" aria-label="大字版，大字、宽按钮，{{current === 'senior' ? '当前使用' : '切换到大字版'}}">
+      <view><view>大字版</view><view class="mode-note">大字、宽按钮</view></view>
+      <text class="mode-status">{{current === 'senior' ? '✓ 当前使用' : '切换'}}</text>
+    </button>
+  </view>
+</view>

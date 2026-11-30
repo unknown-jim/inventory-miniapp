@@ -1,0 +1,95 @@
+
+<view class="page senior-page">
+  <view class="accent-hairline"></view>
+  <view class="card">
+    <view class="field last">
+      <view class="field-label">商品</view>
+      <view class="field-input picker js-convert-picker" bindtap="openPicker">{{productName}}</view>
+    </view>
+  </view>
+  <view class="muted tip" wx:if="{{blankProcess}}">只能改分规格现货，不能改待加工库存。要加工请直接销售。</view>
+  <block wx:if="{{hasSpecs}}">
+    <view class="card pick-card">
+      <view class="field-label">从哪个规格</view>
+      <view class="chips">
+        <view
+          class="chip js-convert-from {{item.on ? 'on' : ''}}"
+          wx:for="{{fromOptions}}"
+          wx:key="id"
+          data-id="{{item.id}}"
+          bindtap="pickFrom"
+        >{{item.label}} 余 {{item.stock}}</view>
+      </view>
+      <view class="muted" wx:if="{{!fromOptions.length}}">没有现货可改</view>
+    </view>
+    <view class="arrow"></view>
+    <view class="card pick-card">
+      <view class="field-label">换成哪个规格</view>
+      <view class="chips">
+        <view
+          class="chip js-convert-to {{item.on ? 'on' : ''}} {{item.same ? 'off' : ''}}"
+          wx:for="{{toOptions}}"
+          wx:key="id"
+          data-id="{{item.id}}"
+          bindtap="pickTo"
+        >{{item.label}} 余 {{item.stock}}</view>
+      </view>
+      <view class="muted note">只能换成成品规格。</view>
+    </view>
+    <view class="card qty-card">
+      <view class="qty-head">
+        <view class="field-label qty-label">数量</view>
+        <view class="muted" wx:if="{{maxHint}}">{{maxHint}}</view>
+      </view>
+      <view class="stepper">
+        <view class="step-btn js-convert-minus {{canDec ? '' : 'off'}}" bindtap="stepDown">−</view>
+        <input
+          class="step-input js-convert-qty"
+          type="digit"
+          value="{{qty}}"
+          bindinput="onQty"
+          hidden="{{showPicker}}"
+        />
+        <view class="step-btn js-convert-plus {{canInc ? '' : 'off'}}" bindtap="stepUp">＋</view>
+      </view>
+    </view>
+    <view class="card preview accent-subtle preview-accent" wx:if="{{previewFrom && previewTo}}">
+      <view class="preview-line js-convert-preview-from">{{previewFrom}}</view>
+      <view class="preview-div"></view>
+      <view class="preview-line js-convert-preview-to">{{previewTo}}</view>
+    </view>
+    <view class="muted tip">只换规格，件数不变；1 件半成品 = 1 件成品。</view>
+    <view class="card">
+      <view class="field last">
+        <view class="field-label">备注</view>
+        <input class="field-input" data-field="remark" value="{{remark}}" bindinput="onField" placeholder="可选，如「做成成品」" hidden="{{showPicker}}" />
+      </view>
+    </view>
+  </block>
+  <view class="save-bar" hidden="{{showPicker}}">
+    <button class="btn-primary save-btn js-convert-submit" disabled="{{submitting}}" bindtap="submit">{{submitting ? '记账中…' : '确认换规格'}}</button>
+  </view>
+  <view wx:if="{{showPicker}}" class="mask" bindtap="closePicker">
+    <view class="sheet" catchtap="closePickerKeep">
+      <view class="sheet-title">选择商品</view>
+      <input class="search js-convert-search" placeholder="搜索商品" value="{{keyword}}" bindinput="onSearch" />
+      <scroll-view scroll-y class="sheet-list">
+        <view
+          class="sheet-item js-convert-item"
+          wx:for="{{filtered}}"
+          wx:key="id"
+          data-id="{{item.id}}"
+          bindtap="onPick"
+        >
+          <view class="sheet-body">
+            <view class="item-name">{{item.name}}</view>
+            <view class="muted">
+              <block wx:if="{{item.specTag}}">{{item.specTag}} · </block>库存 {{item.stock}}
+            </view>
+          </view>
+        </view>
+        <view wx:if="{{!filtered.length}}" class="empty">没有带规格的商品</view>
+      </scroll-view>
+    </view>
+  </view>
+</view>

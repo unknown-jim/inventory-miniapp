@@ -13,6 +13,7 @@ const util = require('../utils/util')
 const inventory = require('../utils/inventory')
 
 function read(rel) {
+  if (/^pages\/.*\.js$/.test(rel)) return require('./read-page-source')(path.join(root, rel))
   return fs.readFileSync(path.join(root, rel), 'utf8')
 }
 

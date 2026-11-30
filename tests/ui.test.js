@@ -1032,10 +1032,10 @@ async function settleBeforeRoute() {
 }
 // ---------------------------------------------------------------------------
 
-async function goto(miniProgram, method, url, label) {
+async function goto(miniProgram, method, url, label, expectedPath) {
   await settleBeforeRoute()
   await miniProgram[method](url)
-  return await waitForPage(miniProgram, pathOf(url), label)
+  return await waitForPage(miniProgram, expectedPath || pathOf(url), label)
 }
 
 // 退栈：下发 navigateBack，然后**自己确认真的退到了目标页**，不信它的返回值。
@@ -1150,6 +1150,31 @@ async function backToTabRoot(miniProgram) {
     await trace(miniProgram, 'backToTabRoot#' + i + ' navigateBack 之后')
   }
   throw new Error('退不回 tab 页，页面栈太深')
+}
+
+async function runSeniorMode(miniProgram) {
+  step('从店铺设置切换大字版，查真实商品，带货进入销售，验证记忆与切回')
+  const shop = await goto(miniProgram, 'navigateTo', '/pages/shop/shop', '店铺设置')
+  await tapWhen(shop, '.display-setting')
+  const settings = await waitForPage(miniProgram, 'senior/display/display', '界面模式')
+  await tapWhen(settings, '.js-senior-mode')
+  const home = await waitForPage(miniProgram, 'senior/index/index', '大字工作台')
+  await tapWhen(home, '.js-desk-products')
+  const catalog = await waitForPage(miniProgram, 'senior/products/products', '大字商品')
+  await waitFor(catalog, '.js-product-card', '大字版实账图卡')
+  const id = (await catalog.data()).list[0].id
+  await tap(catalog, '.js-product-card')
+  const detail = await waitForPage(miniProgram, 'senior/product-detail/product-detail', '大字商品详情')
+  await tapWhen(detail, '.js-detail-sale')
+  const sale = await waitForPage(miniProgram, 'senior/sale/sale', '大字卖货开单')
+  await waitFor(sale, async function () { return (await sale.data()).productId === id }, '自动选中当前商品')
+  const restored = await goto(miniProgram, 'reLaunch', '/pages/index/index', '重新进入后保留大字模式', 'senior/index/index')
+  await tapWhen(restored, '.js-desk-shop')
+  const seniorShop = await waitForPage(miniProgram, 'senior/shop/shop', '大字店铺设置')
+  await tapWhen(seniorShop, '.display-setting')
+  const again = await waitForPage(miniProgram, 'senior/display/display', '返回界面模式')
+  await tapWhen(again, '.js-standard-mode')
+  await waitForPage(miniProgram, 'pages/index/index', '切回标准看板')
 }
 
 async function seedFromHome(miniProgram) {
@@ -3835,6 +3860,7 @@ async function run() {
       ['pay', runPaySheet],
       ['records-more', runRecordsLoadMore],
       ['ledger-more', runCustomerLedgerLoadMore],
+      ['senior', runSeniorMode],
       ['clear', runNativeClearModal],
       ['shop', runShopAndMembers]
     ]
@@ -3977,24 +4003,27 @@ assert.strictEqual(
     + '那句用下标取方法名的调用。多出来的多半是用方括号写法绕过了「不许直接用路由方法返回值」这条'
 )
 
-// 钉子④：waitForPage / goto 的调用点必须传 pages/ 开头的完整路径，不许退回短片段。
+// 钉子④：路由目标必须是 app.json 注册的主包或分包完整路径。
 // 判据是完整路径精确相等；传 'shop' 这种短片段在今天能work纯属路径命名的偶然
 // （'record' 同时是 pages/records/records 和 pages/record-edit/record-edit 的子串）。
 // 这条红了 = 有人图省事传了短片段，请补成完整路径。
+const manifest = require('../app.json')
+const registeredRoutes = new Set(manifest.pages)
+;(manifest.subPackages || []).forEach(pkg => pkg.pages.forEach(name => registeredRoutes.add(pkg.root + '/' + name)))
 var badTargets = []
 var reWaitForPage = /waitForPage\(miniProgram,\s*'([^']*)'/g
 var hit = null
 while ((hit = reWaitForPage.exec(routeSource)) !== null) {
-  if (hit[1].indexOf('pages/') !== 0) badTargets.push('waitForPage -> ' + JSON.stringify(hit[1]))
+  if (!registeredRoutes.has(hit[1])) badTargets.push('waitForPage -> ' + JSON.stringify(hit[1]))
 }
 var reGoto = /goto\(miniProgram,\s*'[a-zA-Z]+',\s*'([^']*)'/g
 while ((hit = reGoto.exec(routeSource)) !== null) {
-  if (hit[1].indexOf('/pages/') !== 0) badTargets.push('goto -> ' + JSON.stringify(hit[1]))
+  if (hit[1][0] !== '/' || !registeredRoutes.has(pathOf(hit[1]))) badTargets.push('goto -> ' + JSON.stringify(hit[1]))
 }
 assert.strictEqual(
   badTargets.length,
   0,
-  '这些调用点传的不是 pages/ 开头的完整路径（判据是精确相等，短片段会静默匹配到别的页面）：\n'
+  '这些调用点传的不是 app.json 注册的完整路径（判据是精确相等，短片段会静默匹配到别的页面）：\n'
     + badTargets.join('\n')
 )
 
@@ -4168,7 +4197,7 @@ reWaitForPage.lastIndex = 0
 while ((hit = reWaitForPage.exec(routeSource)) !== null) waitForPageTargets.push(hit[1])
 assert.strictEqual(
   waitForPageTargets.length,
-  29,
+  37, // 大字模式完整往返增加 8 个经点击进入的落点
   // 4 处是最早的 tap 跳转；3 处是「记一笔」面板三个 picker 的落点
   //（customer-edit / sale-return / adjust）—— 面板的全部意义就是把人送到这三页；
   // 20 处是 2026-08-31 那一批新覆盖（进货 / 退货 / 库存调整 / 换规格 /
@@ -4177,7 +4206,7 @@ assert.strictEqual(
   // runStockTake 里用 waitForPage(miniProgram, 'pages/index/index', ...) 验这个退栈。
   // 1 处是 2026-09-05 新增的 runSaleRefillAfterReprice（G321，档价改了销售页要跟上）：
   // 点「＋ 新增商品」压一个页盖住销售页，确认落点，再退回来触发 onShow。
-  '自检：waitForPage 的字面量调用点应当正好 29 处，实为 '
+  '自检：waitForPage 的字面量调用点应当正好 37 处，实为 '
     + waitForPageTargets.length + ' 处：' + JSON.stringify(waitForPageTargets)
     + ' —— 数目对不上说明要么正则失效了（钉子④是假绿的），要么调用点增减了，两种都要人看一眼'
 )
@@ -4187,7 +4216,7 @@ reGoto.lastIndex = 0
 while ((hit = reGoto.exec(routeSource)) !== null) gotoTargets.push(hit[1])
 assert.strictEqual(
   gotoTargets.length,
-  28,
+  30, // 增加店铺设置入口与重开应用两步
   // 8 处最早就有；2 处是 runRecordSheet 进看板和 runRecordSheetFabEntry 进流水页；
   // 12 处是 2026-08-31 那一批新覆盖自己的入口（含 readCustomerDebts 前后两次进客户页）；
   // 2 处是 A3 批返工时把误判栈深的 goBackTo（switchTab 进流水/客户页之后，栈深恒为 1，
@@ -4198,7 +4227,7 @@ assert.strictEqual(
   // 1 处是 2026-09-05 新增的 runSaleRefillAfterReprice（G321）：navigateTo 进销售页。
   // 「回来」不是新开一页——onShow 的回填挂在 this.data.productId 上，必须是同一个实例，
   // 所以走的是压页 + goBackTo 退栈，不再 goto 一次。
-  '自检：goto 的字面量调用点应当正好 28 处，实为 ' + gotoTargets.length + ' 处：'
+  '自检：goto 的字面量调用点应当正好 30 处，实为 ' + gotoTargets.length + ' 处：'
     + JSON.stringify(gotoTargets)
     + ' —— 数目对不上说明要么正则失效了（钉子④是假绿的），要么调用点增减了，两种都要人看一眼'
 )

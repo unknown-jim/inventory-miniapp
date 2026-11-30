@@ -146,7 +146,7 @@ function stripComments(src) {
 function dataBlock(rel) {
   const full = path.join(root, rel)
   assert.ok(fs.existsSync(full), '页面不存在了：' + rel)
-  const src = stripComments(fs.readFileSync(full, 'utf8'))
+  const src = stripComments(require('./read-page-source')(full))
   const at = src.indexOf('\n  data: {')
   assert.ok(at >= 0, rel + ' 里找不到顶层的 data: { 块（页面写法变了，本测试的判据要跟着改）')
   return braceBlock(src.slice(at), 'data: {')

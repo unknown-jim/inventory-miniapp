@@ -1,0 +1,69 @@
+
+<view class="page senior-page">
+  <view class="accent-hairline"></view>
+  <view class="card accent-subtle">
+    <view class="field">
+      <view class="field-label">客户名称 · 必填</view>
+      <input
+        class="field-input js-edit-name"
+        data-field="name"
+        value="{{name}}"
+        bindinput="onField"
+        placeholder="例如 张三超市"
+      />
+    </view>
+    <view class="field">
+      <view class="field-label">电话</view>
+      <input
+        class="field-input"
+        data-field="phone"
+        value="{{phone}}"
+        bindinput="onField"
+        placeholder="选填"
+      />
+    </view>
+    <view class="field">
+      <view class="field-label">地址</view>
+      <textarea
+        class="field-input field-textarea"
+        data-field="address"
+        value="{{address}}"
+        bindinput="onField"
+        placeholder="选填"
+        maxlength="200"
+        auto-height
+      />
+    </view>
+    <view class="field last">
+      <view class="field-label">内部备注（客户看不到）</view>
+      <input
+        class="field-input"
+        data-field="remark"
+        value="{{remark}}"
+        bindinput="onField"
+        placeholder="选填，仅店内可见"
+      />
+    </view>
+  </view>
+  <view wx:if="{{isEdit}}" class="card danger-card">
+    <block wx:if="{{canDelete}}">
+      <button class="btn-danger js-edit-delete" bindtap="remove">删除客户</button>
+      <view class="danger-note">这个客户从没记过账，删掉不影响任何流水。</view>
+    </block>
+    <block wx:else>
+      <view class="danger-off js-edit-delete-off">删除客户</view>
+      <view class="danger-note">{{deleteNote}}</view>
+    </block>
+  </view>
+  <view class="cta-hold"></view>
+  <view class="cta-bar">
+    <view class="cta-inner">
+      <button
+        class="btn-primary js-edit-save"
+        bindtap="save"
+        disabled="{{!canSave || saving}}"
+      >保存</button>
+    </view>
+  </view>
+</view>
+<confirm-dialog id="confirmDialog" />

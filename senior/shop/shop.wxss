@@ -1,0 +1,183 @@
+.card + .card {
+  margin-top: var(--space-md);
+}
+.card-label {
+  color: var(--color-text-muted);
+  font-size: var(--fs-label);
+}
+.card-title,
+.shop-name {
+  font-size: var(--fs-title);
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+.shop-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+.shop-name {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+}
+.list-card {
+  padding: 0 var(--card-pad);
+}
+.list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--tap-md);
+  padding: var(--space-lg) 0;
+}
+.list-item + .list-item,
+.fold-body + .list-item {
+  border-top: 2rpx solid var(--color-border-default);
+}
+.list-main {
+  flex: 1;
+  min-width: 0;
+}
+.list-title {
+  font-size: var(--fs-body);
+  color: var(--color-text-primary);
+}
+.list-main .list-title {
+  margin-bottom: var(--space-xs);
+}
+.cell-go {
+  flex-shrink: 0;
+  margin-left: var(--gap);
+  color: var(--color-text-faint);
+  font-size: var(--fs-label);
+}
+.fold-body {
+  padding: var(--space-md) 0 var(--space-lg);
+  border-top: 2rpx solid var(--color-border-default);
+}
+.last {
+  margin-bottom: 0;
+}
+.gap-top {
+  margin-top: var(--space-md);
+}
+.gap-top-sm {
+  margin-top: var(--space-sm);
+}
+.code {
+  margin-top: var(--space-xs);
+  padding: var(--space-md) var(--space-lg);
+  background: var(--color-fill-ghost);
+  border-radius: 14rpx;
+  word-break: break-all;
+  font-size: var(--fs-body);
+}
+.step-row {
+  display: flex;
+  align-items: flex-start;
+  margin-top: var(--space-md);
+}
+.step-dot {
+  flex-shrink: 0;
+  width: 40rpx;
+  height: 40rpx;
+  margin-right: 20rpx;
+  border-radius: 999rpx;
+  background: var(--color-fill-ghost);
+  color: var(--color-text-primary);
+  font-size: var(--fs-caption);
+  line-height: 40rpx;
+  text-align: center;
+}
+.step-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-label);
+  line-height: 40rpx;
+  color: var(--color-text-primary);
+}
+.danger-outline,
+.danger-solid {
+  height: auto;
+  min-height: var(--tap-md);
+  margin-top: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  box-sizing: border-box;
+  line-height: 1.3;
+  border-radius: 16rpx;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  white-space: normal;
+}
+.danger-outline {
+  background: var(--color-bg-card);
+  border: 2rpx solid var(--color-red-600);
+  color: var(--color-red-600);
+}
+.danger-solid {
+  background: var(--color-red-600);
+  color: var(--color-text-on-action);
+}
+.danger-split {
+  height: 2rpx;
+  margin-top: var(--space-xl);
+  background: var(--color-border-default);
+}
+.safe-area {
+  height: calc(env(safe-area-inset-bottom) + 68rpx);
+}
+.form-card.accent-subtle, .create-card, .join-card, .invite-card {
+  background: var(--color-brand-accent-subtle);
+}
+.code-card, .invite-card, .howto-card, .rename-card, .identity-card {
+  position: relative;
+}
+.code-rail, .howto-rail, .rename-rail {
+}
+.step-dot, .guide-dot, .join-step-num {
+  background: var(--color-brand-accent-subtle);
+  color: var(--color-brand-accent);
+}
+.rename-card-accent {
+  position: relative;
+  padding-left: calc(var(--card-pad) + 6rpx + var(--space-md));
+}
+.rename-card-accent::before {
+  content: "";
+  position: absolute;
+  left: var(--card-pad);
+  top: var(--card-pad);
+  bottom: var(--card-pad);
+  width: 6rpx;
+  background: var(--color-brand-accent);
+  border-radius: 3rpx;
+}
+.code-card-accent {
+  position: relative;
+  padding-left: calc(var(--card-pad) + 6rpx + var(--space-md));
+}
+.code-card-accent::before {
+  content: "";
+  position: absolute;
+  left: var(--card-pad);
+  top: var(--card-pad);
+  bottom: var(--card-pad);
+  width: 6rpx;
+  background: var(--color-brand-accent);
+  border-radius: 3rpx;
+}
+.howto-card-accent {
+  position: relative;
+  padding-left: calc(var(--card-pad) + 6rpx + var(--space-md));
+}
+.howto-card-accent::before {
+  content: "";
+  position: absolute;
+  left: var(--card-pad);
+  top: var(--card-pad);
+  bottom: var(--card-pad);
+  width: 6rpx;
+  background: var(--color-brand-accent);
+  border-radius: 3rpx;
+}

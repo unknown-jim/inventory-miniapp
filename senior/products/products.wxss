@@ -1,0 +1,146 @@
+.tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+}
+.tool-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+}
+.tool-row .search {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.tools .seg {
+  margin-bottom: 0;
+}
+.add-btn {
+  flex: 0 0 auto;
+  width: var(--tap-md);
+  height: var(--tap-md);
+  line-height: var(--tap-md);
+  box-sizing: border-box;
+  text-align: center;
+  background: var(--color-bg-card);
+  border: 2rpx solid var(--color-border-brand);
+  border-radius: 999rpx;
+  color: var(--color-text-primary);
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+.empty-icon-products {
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='48'%20height='48'%3E%3Cpath%20fill='%230F756E'%20transform='matrix(1%200%200%201%209.6%2020)'%20d='M29.3303%20-0.5303Q29.1144%20-0.759%2028.8%20-0.75L0%20-0.75Q-0.3144%20-0.759%20-0.5303%20-0.5303Q-0.759%20-0.3144%20-0.75%200L-0.75%2016Q-0.75%2017.3048%200.1726%2018.2274Q1.0952%2019.15%202.4%2019.15L26.4%2019.15Q27.7048%2019.15%2028.6274%2018.2274Q29.55%2017.3048%2029.55%2016L29.55%200Q29.559%20-0.3144%2029.3303%20-0.5303ZM28.05%200.75L0.75%200.75L0.75%2016Q0.75%2016.6835%201.2333%2017.1667Q1.7166%2017.65%202.4%2017.65L26.4%2017.65Q27.0834%2017.65%2027.5667%2017.1667Q28.05%2016.6834%2028.05%2016L28.05%200.75Z'%20fill-rule='evenodd'/%3E%3Cpath%20fill='%230F756E'%20transform='matrix(1%200%200%201%209.6%209.6)'%20d='M3.8068%200.9493L-0.6732%2010.0693L0.6732%2010.7307L5.148%201.6212Q5.358%201.2283%205.7381%200.9944Q6.1223%200.7579%206.5734%200.7499L22.24%200.75Q22.6777%200.7579%2023.0619%200.9944Q23.442%201.2283%2023.652%201.6212L28.1268%2010.7307L29.4732%2010.0693L24.9932%200.9493Q24.9908%200.9445%2024.9883%200.9397Q24.9859%200.9349%2024.9834%200.9301Q24.5816%200.1683%2023.8481%20-0.2831Q23.1146%20-0.7345%2022.24%20-0.75L6.5466%20-0.7499Q5.6855%20-0.7345%204.9519%20-0.2831Q4.2184%200.1683%203.8166%200.9301Q3.8141%200.9349%203.8116%200.9397Q3.8092%200.9445%203.8068%200.9493Z'%20fill-rule='evenodd'/%3E%3Cpath%20fill='%230F756E'%20transform='matrix(1%200%200%201%2019.2%2020)'%20d='M0.75%204.85L0.75%200L-0.75%200L-0.75%205.6Q-0.759%205.9144%20-0.5303%206.1303Q-0.3144%206.359%200%206.35L9.6%206.35Q9.9144%206.359%2010.1303%206.1303Q10.359%205.9144%2010.35%205.6L10.35%200L8.85%200L8.85%204.85L0.75%204.85Z'%20fill-rule='evenodd'/%3E%3C/svg%3E");
+}
+.goods-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-lg);
+}
+.goods-card {
+  width: calc((100% - var(--space-lg)) / 2);
+  box-sizing: border-box;
+  padding: var(--space-md);
+  overflow: hidden;
+  min-height: var(--tap-md);
+}
+.goods-thumb {
+  position: relative;
+  width: 100%;
+  height: 0;
+  padding-top: 100%;
+  overflow: hidden;
+  border-radius: 16rpx;
+  background: var(--color-fill-ghost);
+}
+.thumb-img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.tile-0 { background: #F2F5FA; color: #334054; }  
+.tile-1 { background: #F0F5FF; color: #1C4FD9; }  
+.tile-2 { background: #FFFAEB; color: #B5540A; }  
+.tile-3 { background: #EDFCF5; color: #057857; }  
+.tile-4 { background: #FFF7ED; color: #C2400D; }  
+.thumb-text {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 120rpx;
+  font-weight: 600;
+  line-height: 1;
+}
+.thumb-camera {
+  position: absolute;
+  right: 16rpx;
+  bottom: 16rpx;
+  width: 32rpx;
+  height: 32rpx;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 32rpx 32rpx;
+  background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%3E%3Cpath%20fill='%236B7280'%20fill-opacity='0.5'%20transform='matrix(1%200%200%201%202.66667%203.33333)'%20d='M0%201.3333L1.6432%201.3333L2.7786%20-0.3698Q2.8705%20-0.5098%203.0188%20-0.5878Q3.1659%20-0.6679%203.3333%20-0.6667L7.3333%20-0.6667Q7.5008%20-0.6679%207.6479%20-0.5878Q7.7961%20-0.5098%207.888%20-0.3698L9.0235%201.3333L10.6667%201.3333Q10.9461%201.3253%2011.1381%201.5286Q11.3414%201.7205%2011.3333%202L11.3333%209.3333Q11.3414%209.6128%2011.1381%209.8047Q10.9461%2010.008%2010.6667%2010L0%2010Q-0.2795%2010.008%20-0.4714%209.8047Q-0.6747%209.6128%20-0.6667%209.3333L-0.6667%202Q-0.6747%201.7205%20-0.4714%201.5286Q-0.2795%201.3253%200%201.3333ZM2%202.6667L0.6667%202.6667L0.6667%208.6667L10%208.6667L10%202.6667L8.6667%202.6667Q8.4992%202.6679%208.3521%202.5878Q8.2039%202.5098%208.112%202.3698L6.9765%200.6667L3.6901%200.6667L2.5547%202.3698Q2.4628%202.5098%202.3146%202.5878Q2.1675%202.6679%202%202.6667ZM5.3333%208.3333Q6.576%208.3333%207.4547%207.4547Q8.3333%206.576%208.3333%205.3333Q8.3333%204.0907%207.4547%203.212Q6.576%202.3333%205.3333%202.3333Q4.0907%202.3333%203.212%203.212Q2.3333%204.0907%202.3333%205.3333Q2.3333%206.576%203.212%207.4547Q4.0907%208.3333%205.3333%208.3333ZM7%205.3333Q7%206.0237%206.5118%206.5118Q6.0237%207%205.3333%207Q4.643%207%204.1548%206.5118Q3.6667%206.0237%203.6667%205.3333Q3.6667%204.643%204.1548%204.1548Q4.643%203.6667%205.3333%203.6667Q6.0237%203.6667%206.5118%204.1548Q7%204.643%207%205.3333Z'%20fill-rule='evenodd'/%3E%3C/svg%3E");
+}
+.thumb-low {
+  position: absolute;
+  right: 12rpx;
+  top: 12rpx;
+  border-radius: 12rpx;
+  font-weight: 500;
+}
+.goods-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-md);
+  padding: var(--space-md) 0 0;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.item-name {
+  width: 100%;
+  font-size: var(--fs-body);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.item-sku {
+  width: 100%;
+  font-size: var(--fs-caption);
+  color: var(--color-text-muted);
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.item-meta {
+  width: 100%;
+  font-size: var(--fs-caption);
+  color: var(--color-text-muted);
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.item-price {
+  font-size: var(--fs-amount);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.add-btn { width: auto; min-height: 50px; padding: 0 12px; line-height: 48px; font-size: 18px; border-radius: 10px; }
+.add-btn::after { border: none; }
+.item-name, .item-meta, .item-sku { white-space: normal; overflow-wrap: anywhere; }
+.item-name { font-size: 20px; font-weight: 650; }
+.item-price { font-size: 20px; overflow-wrap: anywhere; }
+.senior-title { margin-bottom: 14px; }

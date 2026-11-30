@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "客户",
+  "usingComponents": {
+    "page-loading": "/components/page-loading/index"
+  }
+}
