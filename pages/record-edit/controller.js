@@ -19,7 +19,7 @@ module.exports = function registerPage(Page) {
     return editing ? '修改销售' : '销售详情'
   }
 
-  Page({
+  const definition = {
     data: {
       id: '',
       recordState: 'loading',
@@ -108,20 +108,44 @@ module.exports = function registerPage(Page) {
       await this.reloadRecord()
     },
 
-    async reloadRecord() {
-      this.setData({ recordState: 'loading', recordError: '', canRetryRecord: false })
+    reloadRecord() {
+      return this.loadRecord(this.requestedId)
+    },
+
+    isCurrentRequest(request) {
+      return !!request && this.recordRequest === request && request.shopId === store.getShopId()
+    },
+
+    hasCurrentRecord() {
+      return this.data.recordState === 'ready' && this.isCurrentRequest(this.recordRequest)
+    },
+
+    onUnload() {
+      this.recordRequest = null
+    },
+
+    async loadRecord(id) {
+      const request = { shopId: store.getShopId() }
+      const previous = this.recordRequest
+      this.recordRequest = request
+      if (previous && previous.shopId !== request.shopId) {
+        const dialog = this.selectComponent && this.selectComponent('#confirmDialog')
+        if (dialog && dialog.onCancel) dialog.onCancel()
+      }
+      this.requestedId = id
+      this.loadedShop = ''
+      this.expectCustomer = false
+      this._members = []
+      this.saleBefore = null
+      this.slipImagePath = ''
+      this.setData(emptyRecord)
       const failure = await store.readyOrFailure()
+      if (!this.isCurrentRequest(request)) return
       if (failure) {
         this.setData({ recordState: 'error', recordError: failure.text, canRetryRecord: failure.retryable })
         return
       }
-      await this.loadRecord(this.requestedId)
-    },
-
-    async loadRecord(id) {
       const version = store.dataVersion()
-      const shopId = store.getShopId()
-      this.setData({ recordState: 'loading' })
       // 分页之后本地缓存里不一定有这条流水（可能是客户页的往来记录，也可能是
       // 流水页翻到第 5 页的那条），一律按 id 去服务端取。
       // try/catch 必须在这里面：onLoad 和 cancelEdit 都是 fire-and-forget，
@@ -130,19 +154,19 @@ module.exports = function registerPage(Page) {
       try {
         if (id) record = await store.fetchRecord(id)
       } catch (error) {
+        if (!this.isCurrentRequest(request)) return
         this.setData({ recordState: 'error', recordError: '流水读取失败，请重试', canRetryRecord: true })
         util.showError(error)
         return
       }
-      if (!record || record.id !== id || shopId !== store.getShopId()) {
+      if (!this.isCurrentRequest(request)) return
+      if (!record || record.id !== id) {
         this.setData({ recordState: 'missing', recordError: '这笔流水已不存在，或属于其他店铺', canRetryRecord: false })
         return
       }
       const view = util.withRecordView(record)
       const recordLines = inventory.recordLines(record)
       const firstLine = inventory.firstLine(record)
-      wx.setNavigationBarTitle({ title: navTitle(view, false) })
-      this.costPrice = firstLine.costPrice
       let lines = []
       let canReturn = false
       const amountText = util.money(record.amount)
@@ -182,10 +206,6 @@ module.exports = function registerPage(Page) {
           }
         })
       }
-      // 改之前这张单长什么样，给保存前那句提示用（见 utils/reprice-hint.js）。
-      // data.lines 和实收都会被编辑改掉，所以要在这里另存一份。
-      this.saleBefore = view.isOut ? repriceHintView.savedSaleOf(record) : null
-      this.repriceConfirmed = false
       if (view.isOut) {
         canReturn = recordLines.some(function (item) {
           return inventory.returnableQty(item) > 0
@@ -193,19 +213,29 @@ module.exports = function registerPage(Page) {
         productName = lines.length === 1 ? lines[0].productName : '本单 ' + lines.length + ' 种商品'
         specText = lines.length === 1 ? lines[0].specText : ''
       }
-      let members = []
+      let memberList = []
       let myOpenid = ''
       if (view.isOut) {
         try {
           myOpenid = await store.whoami()
+          if (!this.isCurrentRequest(request)) return
           const res = await store.listMembers()
-          this._members = res.members || []
-          members = memberChips(this._members, record.operatorOpenid || '', myOpenid)
+          memberList = res.members || []
         } catch (error) {
-          this._members = []
+          if (!this.isCurrentRequest(request)) return
           util.showError(error)
         }
       }
+      if (!this.isCurrentRequest(request)) return
+      this.loadedVersion = version
+      this.loadedShop = request.shopId
+      this._members = memberList
+      const members = memberChips(memberList, record.operatorOpenid || '', myOpenid)
+      wx.setNavigationBarTitle({ title: navTitle(view, false) })
+      this.costPrice = firstLine.costPrice
+      // 保存价格确认使用原始快照；所有异步读取完成后再把它挂到本页。
+      this.saleBefore = view.isOut ? repriceHintView.savedSaleOf(record) : null
+      this.repriceConfirmed = false
       // 【7a】只读态要的派生量。全部用 utils/inventory.js 的现成纯函数算，
       // **不在页面里从流水折钱**（tests/no-client-cloud-db.test.js 的 T-S3 禁令）。
       //
@@ -292,8 +322,6 @@ module.exports = function registerPage(Page) {
         lines: lines,
         showCustomerPicker: false
       }, this.paidPatch(orderDue, orderPaid)))
-      this.loadedVersion = version
-      this.loadedShop = shopId
     },
 
     // 实收和应收的差额。【G1】「实收不能超过应收」那道闸门已经拆了：
@@ -362,13 +390,13 @@ module.exports = function registerPage(Page) {
     },
 
     startEdit() {
-      if (this.data.editing) return
+      if (!this.hasCurrentRecord() || this.data.editing) return
       this.setData({ editing: true })
       wx.setNavigationBarTitle({ title: navTitle(this.data, true) })
     },
 
     cancelEdit() {
-      if (!this.data.editing) return
+      if (!this.hasCurrentRecord() || !this.data.editing) return
       this.loadRecord(this.data.id)
     },
 
@@ -594,14 +622,19 @@ module.exports = function registerPage(Page) {
     },
 
     goAddCustomer() {
+      if (!this.hasCurrentRecord()) return
       this.expectCustomer = true
       this.setData({ showCustomerPicker: false })
       navigation.navigateTo({ url: '/pages/customer-edit/customer-edit?select=1' })
     },
 
     async onShow() {
+      if (this.recordRequest && this.recordRequest.shopId !== store.getShopId()) {
+        await this.reloadRecord()
+        return
+      }
       if (!this.data.id || this.data.recordState !== 'ready') return
-      if (!this.data.editing && (this.loadedShop !== store.getShopId() || this.loadedVersion !== store.dataVersion())) {
+      if (!this.data.editing && this.loadedVersion !== store.dataVersion()) {
         await this.reloadRecord()
         return
       }
@@ -613,11 +646,14 @@ module.exports = function registerPage(Page) {
     },
 
     async openSlip() {
+      if (!this.hasCurrentRecord()) return
+      const request = this.recordRequest
       try {
         // 重印老单要按**当时**的欠款算。客户端没有流水全集，这个数只有服务端
         // 算得出来（当前欠款减去该单之后的后缀）。**算不出来就不开单** ——
         // 宁可打不出单，也不能在客户手上的单据上印一个错数。
         const slip = await store.getSlip(this.data.id)
+        if (!this.isCurrentRequest(request)) return
         const slipView = util.withSlipView(slip.record, slip.receivable, store.getProducts(), store.getShopName())
         this.slipImagePath = ''
         this.setData({
@@ -628,11 +664,12 @@ module.exports = function registerPage(Page) {
         })
         slipActions.prepareSlipImage(this, slipView)
       } catch (error) {
-        util.showError(error)
+        if (this.isCurrentRequest(request)) util.showError(error)
       }
     },
 
     exportSlip() {
+      if (!this.hasCurrentRecord()) return
       slipActions.exportSlip(this)
     },
 
@@ -641,11 +678,13 @@ module.exports = function registerPage(Page) {
     },
 
     onSlipStyleChange(e) {
+      if (!this.hasCurrentRecord()) return
       slipActions.changeExportStyle(this, e.detail.style)
     },
 
     async save() {
-      if (!this.data.editing) return
+      if (!this.hasCurrentRecord() || !this.data.editing) return
+      const request = this.recordRequest
       try {
         if (this.data.isPay || this.data.isOpening) {
           await store.updateRecord(this.data.id, {
@@ -677,10 +716,8 @@ module.exports = function registerPage(Page) {
               cancelText: '再想想',
               confirmTone: 'action'
             })
-            if (!res.confirm) return
+            if (!res.confirm || !this.isCurrentRequest(request)) return
             this.repriceConfirmed = true
-            this.save()
-            return
           }
           await store.updateRecord(this.data.id, {
             remark: this.data.remark,
@@ -727,11 +764,11 @@ module.exports = function registerPage(Page) {
             customerId: this.data.customerId
           })
         }
+        if (!this.isCurrentRequest(request)) return
         wx.showToast({ title: '已保存', icon: 'success' })
-        setTimeout(function () {
-          wx.navigateBack()
-        }, 400)
+        setTimeout(() => { if (this.isCurrentRequest(request)) wx.navigateBack() }, 400)
       } catch (error) {
+        if (!this.isCurrentRequest(request)) return
         // 保存失败（比如「数量不能小于已退货」）后还停在编辑态，店主会接着改。
         // 不复位的话同一页里再改一次单价就不再提示了。
         this.repriceConfirmed = false
@@ -740,6 +777,7 @@ module.exports = function registerPage(Page) {
     },
 
     goReturn() {
+      if (!this.hasCurrentRecord() || !this.data.canReturn) return
       navigation.navigateTo({ url: '/pages/sale-return/sale-return?id=' + this.data.id })
     },
 
@@ -749,13 +787,15 @@ module.exports = function registerPage(Page) {
     // B9 起**无条件开层**（G1 之后收款可以超欠款，多出的记预收），
     // 而这颗桥本来就只在 canCollect 时才出现。
     goCollect() {
-      if (!this.data.canCollect) return
+      if (!this.hasCurrentRecord() || !this.data.canCollect) return
       navigation.navigateTo({
         url: '/pages/customer-detail/customer-detail?id=' + this.data.customerId + '&pay=1'
       })
     },
 
     async remove() {
+      if (!this.hasCurrentRecord()) return
+      const request = this.recordRequest
       const dlg = this.selectComponent('#confirmDialog')
       let opts
       if (this.data.isOut) {
@@ -797,16 +837,17 @@ module.exports = function registerPage(Page) {
         }
       }
       const res = await dlg.open(opts)
-      if (!res.confirm) return
+      if (!res.confirm || !this.isCurrentRequest(request)) return
       try {
         await store.deleteRecord(this.data.id)
+        if (!this.isCurrentRequest(request)) return
         wx.showToast({ title: '已删除', icon: 'success' })
-        setTimeout(function () {
-          wx.navigateBack()
-        }, 400)
+        setTimeout(() => { if (this.isCurrentRequest(request)) wx.navigateBack() }, 400)
       } catch (error) {
-        util.showError(error)
+        if (this.isCurrentRequest(request)) util.showError(error)
       }
     }
-  })
+  }
+  const emptyRecord = Object.assign({}, definition.data)
+  Page(definition)
 }

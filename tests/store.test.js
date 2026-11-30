@@ -753,7 +753,12 @@ require.cache[require.resolve('../utils/cloud-config')].exports = {
       items: [{ productId: productId, qty: 4, unitPrice: 5 }]
     })
 
-    const page = mountPage(loadPage(RECORD_EDIT_PATH), { id: order.id })
+    async function openDetail(id) {
+      const instance = mountPage(loadPage(RECORD_EDIT_PATH))
+      await instance.loadRecord(id)
+      return instance
+    }
+    const page = await openDetail(order.id)
 
     // a) 服务端算得出来：正常开单，前欠 / 本次 / 合计都来自服务端那一个数
     await page.openSlip()
@@ -763,7 +768,7 @@ require.cache[require.resolve('../utils/cloud-config')].exports = {
     assert.strictEqual(page.data.slip.thisDebtText, '20.00')
 
     // b) getSlip 失败：不开单
-    const closed = mountPage(loadPage(RECORD_EDIT_PATH), { id: order.id })
+    const closed = await openDetail(order.id)
     h.failures.getSlip = { times: 99, message: '流水太多，暂时算不出当时欠款' }
     h.toasts.length = 0
     await closed.openSlip()
@@ -774,7 +779,7 @@ require.cache[require.resolve('../utils/cloud-config')].exports = {
 
     // c) 回包里没有 receivable：同样不开单，**绝不能默认成 0** ——
     //    0.00 的前欠会被当成「这个客户不欠钱」印在单据上
-    const holey = mountPage(loadPage(RECORD_EDIT_PATH), { id: order.id })
+    const holey = await openDetail(order.id)
     h.rewrite = function (data, result) {
       if (data.action !== 'getSlip') return result
       const copy = Object.assign({}, result)
@@ -802,7 +807,7 @@ require.cache[require.resolve('../utils/cloud-config')].exports = {
       payType: 'cash',
       items: [{ productId: productId, qty: 1, unitPrice: 5 }]
     })
-    const cashPage = mountPage(loadPage(RECORD_EDIT_PATH), { id: cashOrder.id })
+    const cashPage = await openDetail(cashOrder.id)
     await cashPage.openSlip()
     assert.strictEqual(cashPage.data.showSlip, true, '散客单的 0 是算出来的，允许开单')
     assert.strictEqual(cashPage.data.slip.receivableText, '0.00')

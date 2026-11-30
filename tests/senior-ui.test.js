@@ -154,7 +154,74 @@ async function verifyReturnLinks() {
   assert.strictEqual(page.data.recordState, 'error')
   assert.strictEqual(page.data.canRetryRecord, true)
 }
-verifyReview().then(verifyReturnLinks).then(() => console.log('senior-ui tests passed')).catch(error => {
+function deferred() {
+  let resolve, reject
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no })
+  return { promise, resolve, reject }
+}
+
+async function verifyDetailShopChanges() {
+  const store = require('../utils/store')
+  let shop = 'A'
+  store.getShopId = () => shop
+  store.dataVersion = () => 0
+  store.readyOrFailure = async () => null
+  store.fetchRecord = async id => ({
+    id, type: 'out', amount: 100, paidAmount: 10, createdAt: 1,
+    customerId: shop, customerName: shop + ' 订单', lines: [{ lineId: '1', qty: 1, unitPrice: 100 }]
+  })
+  const aMembers = deferred()
+  const readingMembers = deferred()
+  store.listMembers = () => {
+    if (shop !== 'A') return Promise.resolve({ members: [] })
+    readingMembers.resolve()
+    return aMembers.promise
+  }
+  let page
+  require('../pages/record-edit/controller')(definition => { page = definition })
+  page.setData = patch => Object.assign(page.data, patch)
+  const readingA = page.onLoad({ id: 'same-id' })
+  await readingMembers.promise
+  shop = 'B'
+  await page.onShow()
+  aMembers.resolve({ members: [] })
+  await readingA
+  assert.strictEqual(page.data.customerName, 'B 订单', '旧店成员响应不能重新显示 A 店流水')
+  assert.strictEqual(page.loadedShop, 'B')
+
+  page.startEdit()
+  page.data.remark = 'B 店草稿'
+  const confirmed = deferred()
+  page.selectComponent = () => ({ open: () => confirmed.promise })
+  let writes = 0
+  store.updateRecord = store.deleteRecord = async () => { writes++ }
+  const pendingDelete = page.remove()
+  shop = 'C'
+  const navCount = calls.length
+  page.goCollect()
+  page.goReturn()
+  await page.save()
+  assert.strictEqual(calls.length, navCount, '换店后不能带旧流水或客户编号跳转')
+  await page.onShow()
+  confirmed.resolve({ confirm: true })
+  await pendingDelete
+  assert.strictEqual(writes, 0, '换店后不能提交旧草稿或确认删除旧单')
+  assert.strictEqual(page.data.customerName, 'C 订单')
+  assert.strictEqual(page.data.editing, false)
+  assert.strictEqual(page.data.remark, '')
+
+  const previousRead = deferred()
+  const startedRead = deferred()
+  store.fetchRecord = () => { startedRead.resolve(); return previousRead.promise }
+  const previous = page.reloadRecord()
+  await startedRead.promise
+  store.fetchRecord = async () => null
+  await page.reloadRecord()
+  previousRead.reject(new Error('过期请求错误'))
+  await previous
+  assert.strictEqual(page.data.recordState, 'missing', '迟到的同店错误不覆盖较新的读取结果')
+}
+verifyReview().then(verifyReturnLinks).then(verifyDetailShopChanges).then(() => console.log('senior-ui tests passed')).catch(error => {
   console.error(error)
   process.exitCode = 1
 })
