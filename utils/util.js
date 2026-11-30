@@ -154,6 +154,7 @@ function withRecordView(record) {
   const isOpening = record.type === 'opening'
   const isReturn = record.type === 'return'
   const isConvert = record.type === 'convert'
+  const isProcess = isConvert && record.convertKind === 'process'
   const isAdjust = inventory.isAdjust(record)
   const paidAmount = isOut ? inventory.settledAmount(record) : 0
   const debtAmount = isOut ? inventory.round2(inventory.toNumber(record.amount) - paidAmount) : 0
@@ -173,7 +174,7 @@ function withRecordView(record) {
   else if (isPay) typeText = '收款'
   else if (isOpening) typeText = '期初'
   else if (isReturn) typeText = '退货'
-  else if (isConvert) typeText = '改规格'
+  else if (isConvert) typeText = isProcess ? '提前加工' : '改规格'
   else if (isAdjust) typeText = inventory.adjustTypeText(record)
   // 【7a】原来这里还有一档 `else if (isCredit) typeText = '赊账'`，去掉了。
   // 稿上没有「赊账」这个 tag：欠款未清的销售单（样张 9:118）打的仍是中性的
@@ -181,12 +182,12 @@ function withRecordView(record) {
   // UX注释 4:192 原话）。tag 说的是**这是哪种单**，不是**这单收没收到钱**——
   // 把两件事挤进同一个槽，结果就是同一张单在收款前后换一个 tag。
   let specText = spec
-  if (isConvert) specText = fromSpec + ' → ' + spec
-  if ((isIn || isAdjust) && !spec && line.skuId) specText = inventory.blankStockLabel()
+  if (isConvert) specText = (isProcess ? inventory.blankStockLabel() : fromSpec) + ' → ' + spec
+  if (single && (isIn || isAdjust) && !spec && line.skuId) specText = inventory.blankStockLabel()
   let productName = ''
   if (isPay) productName = '收款'
   else if (isOpening) productName = '期初欠款'
-  else if (isOut || isReturn) productName = inventory.orderProductTitle(lines)
+  else if (isOut || isReturn || (isIn && isMulti)) productName = inventory.orderProductTitle(lines)
   else productName = line.productName || ''
   // 【9a】这条流水对**这个客户欠款**的影响（元，带符号）。客户详情的往来记录
   // （稿 Screen/10 的 card/往来记录 4:375）右侧那一列印的就是它：现结销售那行是
@@ -220,6 +221,7 @@ function withRecordView(record) {
     isOpening: isOpening,
     isReturn: isReturn,
     isConvert: isConvert,
+    isProcess: isProcess,
     isAdjust: isAdjust,
     isCredit: isCredit,
     isMulti: isMulti,

@@ -1,5 +1,6 @@
 module.exports = function registerPage(Page) {
   const store = require('../../utils/store')
+  const navigation = require('../../utils/ui-navigation')
   const util = require('../../utils/util')
   const inventory = require('../../utils/inventory')
 
@@ -57,7 +58,15 @@ module.exports = function registerPage(Page) {
       filtered: []
     },
 
+    openProcessRecord() {
+      if (this.data.processRecordId) navigation.navigateTo({ url: '/pages/record-edit/record-edit?id=' + encodeURIComponent(this.data.processRecordId) })
+    },
+
     onLoad(query) {
+      if (query.mode === 'process') {
+        this.setData({ processMode: true })
+        wx.setNavigationBarTitle({ title: '提前加工' })
+      }
       if (query.id) this.pendingId = query.id
     },
 
@@ -65,6 +74,11 @@ module.exports = function registerPage(Page) {
     // NO_PAGE_LOADING 名单里有本页，加了当场红；用例改等业务字段 productId。
     async onShow() {
       if (!(await store.ready())) return
+      if (this.data.processMode && !store.canUseInventoryExtensions()) {
+        this.setData({ processBlocked: true })
+        return
+      }
+      if (this.data.processBlocked) this.setData({ processBlocked: false })
       const products = store.getProducts()
       const skus = store.getSkus()
       this.setData({ products: products, skus: skus })
@@ -81,8 +95,9 @@ module.exports = function registerPage(Page) {
     },
 
     specProducts(products, skus) {
+      const processing = this.data.processMode
       return (products || []).filter(function (item) {
-        return inventory.productHasSpecs(item)
+        return inventory.productHasSpecs(item) && (!processing || inventory.isBlankProcess(item))
       }).map(function (item) {
         return util.withView(item, skus)
       })
@@ -123,12 +138,13 @@ module.exports = function registerPage(Page) {
     // 稿 4:502「从哪个规格」：来源 = 该商品**非待加工且有货**的格。
     // 待加工那一格不出（后端 :2023 对 from.isBlank 直接 throw）。
     fromOptionsOf(product, skus, fromSkuId) {
+      const processing = this.data.processMode
       return inventory.skusOfProduct(skus, product.id).filter(function (item) {
-        return !item.isBlank && inventory.toNumber(item.stock) > 0
+        return processing ? item.isBlank : (!item.isBlank && inventory.toNumber(item.stock) > 0)
       }).map(function (item) {
         return {
           id: item.id,
-          label: inventory.specText(item.color, item.size),
+          label: item.isBlank ? '待加工库存' : inventory.specText(item.color, item.size),
           stock: item.stock,
           on: item.id === fromSkuId
         }
@@ -156,7 +172,7 @@ module.exports = function registerPage(Page) {
 
     selectProduct(id) {
       const product = store.getProduct(id)
-      if (!product || !inventory.productHasSpecs(product)) {
+      if (!product || !inventory.productHasSpecs(product) || (this.data.processMode && !inventory.isBlankProcess(product))) {
         wx.showToast({ title: '请选择带规格的商品', icon: 'none' })
         return
       }
@@ -218,7 +234,7 @@ module.exports = function registerPage(Page) {
       const to = this.data.toSkuId ? store.getSku(this.data.toSkuId) : null
       const maxQty = from ? inventory.round2(from.stock) : 0
       const qty = inventory.round2(this.data.qty)
-      const fromLabel = from ? inventory.specText(from.color, from.size) : ''
+      const fromLabel = from ? (from.isBlank ? '待加工库存' : inventory.specText(from.color, from.size)) : ''
       const toLabel = to ? inventory.specText(to.color, to.size) : ''
       this.setData({
         maxQty: maxQty,
@@ -284,22 +300,38 @@ module.exports = function registerPage(Page) {
         }
         // payload 就是这五个键。applyConvert（utils/inventory.js:1996-2074）也只读这五个；
         // 单头的 amount / profit 是它自己写死的 0。**一个金额字段都不许加。**
-        await store.addConvert({
+        if (inventory.round2(this.data.qty) <= 0) throw new Error('请填写大于零的件数')
+        if (inventory.round2(this.data.qty) > this.data.maxQty) throw new Error(this.data.maxHint)
+        const processing = !!this.data.processMode
+        const rows = [product.name, this.data.previewFrom, this.data.previewTo]
+        if (this.reviewBooking) {
+          if (!(await this.reviewBooking(processing ? '核对提前加工' : '核对换规格', rows))) return
+        } else if (processing) {
+          const confirmed = await new Promise(function (resolve) {
+            wx.showModal({ title: '核对提前加工', content: rows.join('\n'), confirmText: '确认加工',
+              success(result) { resolve(result.confirm) }, fail() { resolve(false) } })
+          })
+          if (!confirmed) return
+        }
+        const payload = {
           productId: product.id,
           fromSkuId: this.data.fromSkuId,
           toSkuId: this.data.toSkuId,
           qty: this.data.qty,
           remark: this.data.remark
-        })
+        }
+        const record = processing ? await store.addProcess(payload) : await store.addConvert(payload)
+        if (this.bookingDone) this.bookingDone(processing ? '加工已完成' : '已换规格', rows, [record])
+        if (processing) this.setData({ processRecordId: record.id, finishedText: this.data.qty + ' 件已转入成品库存' })
         this.data.skus = store.getSkus()
         this.setData({ skus: this.data.skus, qty: '', remark: '' })
         this.selectProduct(product.id)
         // 稿 toast/换格完成 7:348。
-        wx.showToast({ title: '已换格 · 总数不变 · 明细见流水', icon: 'none' })
+        if (!processing && !this.bookingDone) wx.showToast({ title: '已换格 · 总数不变 · 明细见流水', icon: 'none' })
       } catch (error) {
         util.showError(error)
       }
-      this.setData({ submitting: false })
+      finally { this.setData({ submitting: false }) }
     }
   })
 }

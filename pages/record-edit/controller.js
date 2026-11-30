@@ -13,6 +13,7 @@ module.exports = function registerPage(Page) {
     if (view.isOpening) return editing ? '修改期初欠款' : '期初欠款详情'
     if (view.isIn) return editing ? '修改进货' : '进货详情'
     if (view.isReturn) return editing ? '修改退货' : '退货详情'
+    if (view.isProcess) return editing ? '修改提前加工' : '提前加工详情'
     if (view.isConvert) return editing ? '修改改规格' : '改规格详情'
     if (view.isAdjust) return editing ? '修改调整' : '调整详情'
     return editing ? '修改销售' : '销售详情'
@@ -137,9 +138,10 @@ module.exports = function registerPage(Page) {
         orderDue = inventory.toNumber(record.amount)
         orderPaid = inventory.settledAmount(record)
       }
-      if (view.isOut || view.isReturn) {
+      const itemizedPurchase = view.isIn && (record.purchaseKind === 'items' || recordLines.length > 1)
+      if (view.isOut || view.isReturn || itemizedPurchase) {
         lines = recordLines.map(function (item) {
-          const spec = inventory.specText(item.color, item.size)
+          const spec = inventory.specText(item.color, item.size) || (itemizedPurchase && item.skuId ? '待加工库存' : '')
           // 稿 清单行 4:209 的 sub：「白色/1.8m · ¥128.00 × 2」，有退货再接「· 已退 1」
           // （稿 4:211 与 UX注释 n1 4:230：「清单行标已退数量（已退 1）」）。
           const returnedQty = inventory.round2(inventory.toNumber(item.returnedQty))
@@ -236,6 +238,8 @@ module.exports = function registerPage(Page) {
         isOpening: view.isOpening,
         isReturn: view.isReturn,
         isConvert: view.isConvert,
+        isProcess: view.isProcess,
+        itemizedPurchase: itemizedPurchase,
         isAdjust: view.isAdjust,
         isMulti: lines.length > 1,
         canReturn: canReturn,
@@ -352,6 +356,7 @@ module.exports = function registerPage(Page) {
     },
 
     refreshAmount() {
+      if (this.data.itemizedPurchase) return
       if (this.data.isPay || this.data.isOpening) {
         const amount = inventory.round2(this.data.amount)
         this.setData({ amountText: util.money(amount), profitText: '0.00' })
@@ -429,6 +434,20 @@ module.exports = function registerPage(Page) {
       const id = e.currentTarget.dataset.id
       const field = e.currentTarget.dataset.field
       const value = e.detail.value
+      if (this.data.itemizedPurchase) {
+        const lines = this.data.lines.map(function (row) {
+          if (row.id !== id) return row
+          const next = Object.assign({}, row)
+          next[field] = value
+          next.amountText = util.money(inventory.round2(next.qty) * inventory.round2(next.unitPrice))
+          return next
+        })
+        const sum = lines.reduce(function (total, row) {
+          return total + inventory.round2(inventory.round2(row.qty) * inventory.round2(row.unitPrice))
+        }, 0)
+        this.setData({ lines: lines, amountText: util.money(sum) })
+        return
+      }
       const sign = this.data.isReturn ? -1 : 1
       const lines = this.data.lines.map(function (item) {
         if (item.id !== id) return item
@@ -662,6 +681,11 @@ module.exports = function registerPage(Page) {
             remark: this.data.remark,
             reason: this.data.reason
           })
+        } else if (this.data.itemizedPurchase) {
+          await store.updateRecord(this.data.id, {
+            remark: this.data.remark,
+            items: this.data.lines.map(function (row) { return { lineId: row.id, qty: row.qty, unitPrice: row.unitPrice } })
+          })
         } else if (this.data.isReturn && this.data.isMulti) {
           await store.updateRecord(this.data.id, {
             remark: this.data.remark,
@@ -738,7 +762,7 @@ module.exports = function registerPage(Page) {
             : (this.data.isReturn
             ? '删除后退货入库会改回去。'
             : (this.data.isConvert
-              ? '删除后规格会改回原来的那一格。'
+              ? (this.data.isProcess ? '删除后会冲回本笔加工件数和对应成本。' : '删除后规格会改回原来的那一格。')
               : (this.data.isAdjust
                 ? '删除后会把这件商品这一格的件数改回去。'
                 : '删除后会把库存改回去。记错商品时用这个，然后重新开单。'))))

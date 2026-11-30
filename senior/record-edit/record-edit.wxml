@@ -30,7 +30,7 @@
       <view class="kv-v">{{operatorName || '—'}}</view>
     </view>
   </view>
-  <view class="card lines-card" wx:if="{{!editing && (isOut || isReturn) && lines.length}}">
+  <view class="card lines-card" wx:if="{{!editing && (isOut || isReturn || itemizedPurchase) && lines.length}}">
     <view class="line-row" wx:for="{{lines}}" wx:key="id">
       <view class="line-col">
         <view class="line-title">{{item.productName}}</view>
@@ -82,21 +82,21 @@
       <view class="money-v accent-fg">¥{{amountText}}</view>
     </view>
   </view>
-  <view class="card money-card accent-subtle" wx:if="{{!editing && !isOut && !isPay && !isOpening && !(isReturn && isMulti)}}">
+  <view class="card money-card accent-subtle" wx:if="{{!editing && !isOut && !isPay && !isOpening && !(isReturn && isMulti) && !itemizedPurchase}}">
     <view class="kv">
       <view class="kv-k grow">数量</view>
       <view class="money-v">{{qty}} 件</view>
     </view>
-    <view class="kv" wx:if="{{!isAdjust}}">
+    <view class="kv" wx:if="{{!isAdjust && !isConvert}}">
       <view class="kv-k grow">{{isIn ? '进价' : '退货单价'}}</view>
       <view class="money-v accent-fg">¥{{priceText}}</view>
     </view>
-    <view class="kv" wx:if="{{!isAdjust}}">
+    <view class="kv" wx:if="{{!isAdjust && !isConvert}}">
       <view class="kv-k grow">金额</view>
       <view class="money-v accent-fg">¥{{amountText}}</view>
     </view>
   </view>
-  <view class="card money-card accent-subtle" wx:if="{{!editing && isReturn && isMulti}}">
+  <view class="card money-card accent-subtle" wx:if="{{!editing && ((isReturn && isMulti) || itemizedPurchase)}}">
     <view class="kv">
       <view class="kv-k grow">本单金额</view>
       <view class="money-v accent-fg">¥{{amountText}}</view>
@@ -145,7 +145,7 @@
         <view class="field-row">
           <view class="field half">
             <view class="field-label">数量</view>
-            <input class="field-input" type="digit" data-id="{{item.id}}" data-field="qty" value="{{item.qty}}" bindinput="onLineField" placeholder="0" hidden="{{showCustomerPicker}}" />
+            <input class="field-input js-line-qty" type="digit" data-id="{{item.id}}" data-field="qty" value="{{item.qty}}" bindinput="onLineField" placeholder="0" hidden="{{showCustomerPicker}}" />
           </view>
           <view class="field half">
             <view class="field-label">售价</view>
@@ -173,6 +173,22 @@
       <input class="field-input" data-field="remark" value="{{remark}}" bindinput="onField" placeholder="可选" hidden="{{showCustomerPicker}}" />
     </view>
   </view>
+  <view class="card form-card" wx:elif="{{editing && itemizedPurchase}}">
+    <view class="order-lines">
+      <view class="line-block" wx:for="{{lines}}" wx:key="id">
+        <view class="line-title">{{item.productName}}</view>
+        <view class="muted" wx:if="{{item.hasSpec}}">{{item.specText}}</view>
+        <view class="field-row">
+          <label class="field half"><text class="field-label">进货数量（件）</text><input class="field-input js-line-qty" type="digit" data-id="{{item.id}}" data-field="qty" value="{{item.qty}}" bindinput="onLineField" /></label>
+          <label class="field half"><text class="field-label">进价（元）</text><input class="field-input" type="digit" data-id="{{item.id}}" data-field="unitPrice" value="{{item.unitPrice}}" bindinput="onLineField" /></label>
+        </view>
+        <view class="line-meta">小计 ¥{{item.amountText}}</view>
+      </view>
+    </view>
+    <view class="total">本单进货金额 ¥{{amountText}}</view>
+    <label class="field"><text class="field-label">备注</text><input class="field-input" data-field="remark" value="{{remark}}" bindinput="onField" placeholder="可选" /></label>
+  </view>
+
   <view class="card form-card" wx:elif="{{editing && isReturn && isMulti}}">
     <view class="order-lines">
       <view class="line-block" wx:for="{{lines}}" wx:key="id">
@@ -180,7 +196,7 @@
         <view class="muted" wx:if="{{item.hasSpec}}">{{item.specText}}</view>
         <view class="field">
           <view class="field-label">退货数量</view>
-          <input class="field-input" type="digit" data-id="{{item.id}}" data-field="qty" value="{{item.qty}}" bindinput="onLineField" placeholder="0" hidden="{{showCustomerPicker}}" />
+          <input class="field-input js-line-qty" type="digit" data-id="{{item.id}}" data-field="qty" value="{{item.qty}}" bindinput="onLineField" placeholder="0" hidden="{{showCustomerPicker}}" />
         </view>
         <view class="line-meta">退货单价 ¥{{item.priceText}} · 进价快照 ¥{{item.costText}} · 本行冲减毛利 ¥{{item.profitText}}</view>
       </view>
@@ -229,7 +245,7 @@
       </view>
     </view>
     <view class="line-meta" wx:if="{{isReturn}}">进价快照 ¥{{costText}} · 本行毛利 ¥{{profitText}}</view>
-    <view class="total">
+    <view class="total" wx:if="{{!isConvert}}">
       <text>金额</text>
       <text class="total-num">¥{{amountText}}</text>
     </view>

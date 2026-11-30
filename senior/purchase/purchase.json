@@ -1,6 +1,8 @@
 {
   "navigationBarTitleText": "进货入库",
   "usingComponents": {
-    "page-loading": "/components/page-loading/index"
+    "page-loading": "/components/page-loading/index",
+    "purchase-lines": "/components/purchase-lines/index",
+    "book-review": "/senior/components/book-review/index"
   }
 }

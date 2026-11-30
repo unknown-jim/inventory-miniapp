@@ -8,7 +8,9 @@
       <button class="btn-primary js-load-error-retry" bindtap="reload">重试</button>
     </view>
   </view>
+  <purchase-lines wx:elif="{{batchMode && extensions}}" id="purchase-lines" initial-product="{{productId}}" initial-line="{{initialLine}}" large="{{true}}" bind:booked="batchBooked" />
   <block wx:else>
+    <button wx:if="{{extensions}}" class="btn-ghost js-purchase-batch" bindtap="openBatch">多行进货 / 分规格入库</button>
     <view class="accent-hairline"></view>
     <block wx:if="{{recent.length}}">
       <view class="muted recent-label">最近进货（点选带出，只改数量）</view>
@@ -91,3 +93,5 @@
     </view>
   </block>
 </view>
+
+<book-review id="book-review" />

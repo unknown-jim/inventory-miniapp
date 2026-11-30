@@ -1,0 +1,16 @@
+.purchase-lines { font-size: var(--fs-body); }
+.purchase-lines .heading { font-size: var(--fs-title); font-weight: 600; overflow-wrap: anywhere; }
+.purchase-lines .field-row, .purchase-lines .field-label, .purchase-lines .btn-primary, .purchase-lines .btn-ghost { margin-top: var(--space-sm); }
+.purchase-lines .field-label { display: block; }
+.order-line { border-top: 1px solid var(--color-border, #dedede); padding: var(--space-md) 0; }
+.line-actions { display: flex; gap: var(--space-sm); }
+.text-btn, .choice { margin: 0; min-height: var(--tap-min); text-align: left; font: inherit; background: transparent; }
+.choice { width: 100%; white-space: normal; }
+.choice-list { max-height: 480rpx; }
+.sum { font-size: var(--fs-title); font-weight: 650; overflow-wrap: anywhere; }
+.purchase-large { font-size: 18px; line-height: 1.5; }
+.purchase-large .heading, .purchase-large .sum { font-size: 22px; }
+.purchase-large .btn-ghost, .purchase-large .btn-primary, .purchase-large .text-btn, .purchase-large .choice, .purchase-large .chip, .purchase-large .field-input { font-size: 18px; min-height: 48px; }
+.purchase-large .btn-primary { min-height: 56px; }
+.purchase-large .field-row { display: block; }
+.purchase-large .field { display: block; width: 100%; }

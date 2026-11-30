@@ -1,4 +1,6 @@
 {
   "navigationBarTitleText": "换规格 / 加工",
-  "usingComponents": {}
+  "usingComponents": {
+    "book-review": "/senior/components/book-review/index"
+  }
 }

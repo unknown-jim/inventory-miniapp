@@ -1,5 +1,8 @@
 
 <view class="page senior-page">
+  <view wx:if="{{processBlocked}}" class="card">本店尚未开通提前加工。</view>
+  <block wx:else>
+  <view wx:if="{{processRecordId}}" class="card"><view>{{finishedText}}</view><button class="btn-ghost" bindtap="openProcessRecord">查看加工流水</button></view>
   <view class="accent-hairline"></view>
   <view class="card">
     <view class="field last">
@@ -7,10 +10,11 @@
       <view class="field-input picker js-convert-picker" bindtap="openPicker">{{productName}}</view>
     </view>
   </view>
-  <view class="muted tip" wx:if="{{blankProcess}}">只能改分规格现货，不能改待加工库存。要加工请直接销售。</view>
+  <view class="muted tip" wx:if="{{blankProcess && !processMode}}">选择一格成品现货，转到另一格成品规格。</view>
+  <view class="muted tip" wx:if="{{processMode}}">从待加工库存转入成品格，每加工 1 件得到 1 件成品。</view>
   <block wx:if="{{hasSpecs}}">
     <view class="card pick-card">
-      <view class="field-label">从哪个规格</view>
+      <view class="field-label">{{processMode ? '加工前 · 待加工库存' : '从哪个规格'}}</view>
       <view class="chips">
         <view
           class="chip js-convert-from {{item.on ? 'on' : ''}}"
@@ -24,7 +28,7 @@
     </view>
     <view class="arrow"></view>
     <view class="card pick-card">
-      <view class="field-label">换成哪个规格</view>
+      <view class="field-label">{{processMode ? '加工后 · 成品规格' : '换成哪个规格'}}</view>
       <view class="chips">
         <view
           class="chip js-convert-to {{item.on ? 'on' : ''}} {{item.same ? 'off' : ''}}"
@@ -67,7 +71,7 @@
     </view>
   </block>
   <view class="save-bar" hidden="{{showPicker}}">
-    <button class="btn-primary save-btn js-convert-submit" disabled="{{submitting}}" bindtap="submit">{{submitting ? '记账中…' : '确认换规格'}}</button>
+    <button class="btn-primary save-btn js-convert-submit" disabled="{{submitting}}" bindtap="submit">{{submitting ? '记账中…' : (processMode ? '核对提前加工' : '确认换规格')}}</button>
   </view>
   <view wx:if="{{showPicker}}" class="mask" bindtap="closePicker">
     <view class="sheet" catchtap="closePickerKeep">
@@ -92,4 +96,7 @@
       </scroll-view>
     </view>
   </view>
+  </block>
 </view>
+
+<book-review id="book-review" />

@@ -1,3 +1,3 @@
 const register = require('../../pages/purchase/controller')
 
-register(Page)
+register(require('../transaction-page'))

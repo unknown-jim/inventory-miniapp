@@ -6,14 +6,14 @@ module.exports = function registerPage(Page) {
   // 「最近进货」chips（稿 chips/最近进货 4:694 + 注 4:713）。
   // 拉一页 in 流水、按「商品 + 规格」去重后取前 3 枚。
   //
-  // **只读 lines[0] 上已经算好的字段**：进货是单行单（utils/ledger-apply.js:31 的
-  // SINGLE_LINE_TYPES 含 'in'），productId / skuId / unitPrice 都在那一行上，
-  // 页面一分钱都不折（tests/no-client-cloud-db.test.js 的 T-S3）。
+  // 同一单的每一格都可以成为最近进货快捷入口。
   const RECENT_SCAN = 30
   const RECENT_KEEP = 3
 
   Page({
     data: {
+      extensions: false,
+      batchMode: false,
       products: [],
       skus: [],
       recent: [],
@@ -56,6 +56,16 @@ module.exports = function registerPage(Page) {
       loadErrorRetry: false
     },
 
+    openBatch() {
+      if (!this.data.extensions) return
+      const d = this.data
+      this.setData({ batchMode: true, initialLine: {
+        productId: d.productId, skuId: d.skuId, qty: d.qty, unitPrice: d.unitPrice, remark: d.remark
+      } })
+    },
+
+    batchBooked() { this.loadRecent() },
+
     async onShow() {
       // 上一轮的错误卡先收掉：onShow 每次都跑，留着它会盖在这次取回来的数据上。
       if (this.data.loadErrorText) this.setData({ loadErrorTitle: '', loadErrorText: '', loadErrorRetry: false })
@@ -77,7 +87,9 @@ module.exports = function registerPage(Page) {
       const products = store.getProducts()
       const skus = store.getSkus()
       const selectedId = getApp().consumeSelectedProduct()
-      this.setData({ products: products, skus: skus, pageLoading: false })
+      const extensions = typeof store.canUseInventoryExtensions === 'function' && store.canUseInventoryExtensions()
+      const batchMode = this.data.batchMode || (this.route === 'senior/purchase/purchase' && extensions)
+      this.setData({ products: products, skus: skus, extensions: extensions, batchMode: batchMode, pageLoading: false })
       this.data.skus = skus
       this.data.products = products
       this.applyFilter(this.data.keyword, products, skus)
@@ -109,9 +121,12 @@ module.exports = function registerPage(Page) {
       }
       const seen = {}
       const out = []
+      const lines = []
       records.forEach(function (record) {
+        inventory.recordLines(record).forEach(function (line) { lines.push(line) })
+      })
+      lines.forEach(function (line) {
         if (out.length >= RECENT_KEEP) return
-        const line = inventory.firstLine(record)
         const productId = String(line.productId || '')
         if (!productId) return
         const skuId = String(line.skuId || '')
@@ -121,6 +136,7 @@ module.exports = function registerPage(Page) {
         if (!product) return
         const sku = skuId ? store.getSku(skuId) : null
         if (skuId && !sku) return
+        if (sku && !sku.isBlank && inventory.isBlankProcess(product)) return
         const spec = sku && !sku.isBlank ? inventory.specText(sku.color, sku.size) : ''
         seen[key] = true
         out.push({
@@ -359,6 +375,9 @@ module.exports = function registerPage(Page) {
         }
         // payload 只有这五个键。applyPurchase（utils/inventory.js:696-795）也只读这五个，
         // 单头的 amount / profit 由它自己算与写死，**客户端一个金额字段都不许加**。
+        if (this.reviewBooking && !(await this.reviewBooking('核对进货', [
+          this.data.productName + ' · ' + this.data.specLabel, this.data.totalText
+        ]))) return
         const record = await store.addPurchase({
           productId: this.data.productId,
           skuId: inventory.isBlankProcess(product) ? '' : this.data.skuId,
@@ -389,7 +408,8 @@ module.exports = function registerPage(Page) {
         this.loadRecent()
         // 稿 toast/进货完成 7:313「已记进货 · 25 件 · ¥2,375.00」。
         // 两个数**都读回包**（服务端真值），不是屏上那份预览。
-        wx.showToast({
+        if (this.bookingDone) this.bookingDone('进货已入库', [recordLine.productName, recordLine.qty + ' 件 · ¥' + util.money(record.amount)], [record])
+        else wx.showToast({
           title: '已记进货 · ' + inventory.toNumber(recordLine.qty) + ' 件 · ¥'
             + util.money(record && record.amount),
           icon: 'none'
@@ -397,7 +417,7 @@ module.exports = function registerPage(Page) {
       } catch (error) {
         util.showError(error)
       }
-      this.setData({ submitting: false })
+      finally { this.setData({ submitting: false }) }
     }
   })
 }

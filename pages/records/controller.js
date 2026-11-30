@@ -24,7 +24,7 @@ module.exports = function registerPage(Page) {
     { key: 'out', label: '销售' },
     { key: 'pay', label: '收款' },
     { key: 'return', label: '退货' },
-    { key: 'convert', label: '改规格' },
+    { key: 'convert', label: '改规格 / 加工' },
     { key: 'adjust', label: '调整' },
     { key: 'opening', label: '期初' }
   ]
@@ -145,10 +145,13 @@ module.exports = function registerPage(Page) {
     }
 
     return Object.assign({}, item, {
+      lineKeywords: inventory.recordLines(record).map(function (line) {
+        return [line.productName, line.sku, line.color, line.size].filter(Boolean).join(' ')
+      }).join(' '),
       rowTitle: item.customerText || item.productName,
       rowSub: detail ? listTimeText(record.createdAt, now) + ' · ' + detail
         : listTimeText(record.createdAt, now),
-      hasAmount: !item.isAdjust,
+      hasAmount: !item.isAdjust && !item.isConvert,
       amountSigned: sign + '¥' + item.amountText,
       noteText: noteText,
       noteDebt: noteDebt
@@ -176,11 +179,9 @@ module.exports = function registerPage(Page) {
       item.typeText,
       item.sku,
       item.amountText,
-      item.amountSigned
+      item.amountSigned,
+      item.lineKeywords
     ]
-    ;(item.lines || []).forEach(function (line) {
-      parts.push(line.productName, line.sku, line.skuText, line.specText)
-    })
     const hay = parts.map(function (part) {
       return part == null ? '' : String(part)
     }).join(' ').toLowerCase()
@@ -405,7 +406,7 @@ module.exports = function registerPage(Page) {
       const typeOptions = exportPreview.EXPORT_TYPE_ORDER.map(function (key) {
         return {
           key: key,
-          label: exportPreview.EXPORT_TYPE_LABELS[key],
+          label: key === 'convert' ? '改规格 / 加工' : exportPreview.EXPORT_TYPE_LABELS[key],
           on: true
         }
       })
