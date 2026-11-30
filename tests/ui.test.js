@@ -3759,13 +3759,13 @@ async function runShopAndMembers(miniProgram) {
   await tapWhen(shop, '.js-shop-members')
   const members = await waitForPage(miniProgram, 'pages/members/members', '成员名单')
   await waitPageReady(members)
-  await waitForData(members, function (d) {
+  const memberData = await waitForData(members, function (d) {
     return d.members && d.members.length > 0
   }, '成员名单读完')
-  const memberData = await members.data()
   assert.strictEqual(memberData.members.length, 1,
     '内存模式的 listMembers 固定回一个店主，实为 ' + memberData.members.length + ' 人')
   assert.strictEqual(memberData.isOwner, true, '内存模式下当前用户应当是店主')
+  await waitFor(members, '.js-member-card', '成员列表渲染出卡片')
   const cards = await members.$$('.js-member-card')
   assert.strictEqual(cards.length, 1, '成员卡片渲染出 ' + cards.length + ' 张，data 里只有 1 人')
   assert.ok((await textOf(members, '.js-member-name', '成员称呼')).indexOf('测试店主') >= 0,
