@@ -671,4 +671,13 @@ assert.ok(
   'sku-card-view 本批删掉'
 )
 
+// 320px 下保留商品名称的阅读宽度。以 549 万元流水复现时，固定右侧留白加上
+// 不许换行的长金额会把标题挤成逐字竖排。长金额和名称应当能分别占一行。
+const seniorRecordsCss = read('senior/records/records.wxss')
+assert.match(seniorRecordsCss, /\.record-head\s*\{[^}]*flex-wrap:\s*wrap/)
+assert.match(seniorRecordsCss, /\.record-title\s*\{[^}]*flex:\s*1 1 8em/)
+assert.match(seniorRecordsCss, /\.record-amount\s*\{[^}]*overflow-wrap:\s*anywhere/)
+const seniorRowLinkRule = read('app.wxss').match(/\.senior-page \.row-link[^{}]*\{([^}]*)\}/)[1]
+assert.match(seniorRowLinkRule, /min-width:\s*var\(--tap-min\)/, '移出成员等短文字操作也要有完整点击宽度')
+
 console.log('ui-scale tests passed')

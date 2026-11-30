@@ -63,11 +63,11 @@
   height: 100%;
   display: block;
 }
-.tile-0 { background: #F2F5FA; color: #334054; }  
-.tile-1 { background: #F0F5FF; color: #1C4FD9; }  
-.tile-2 { background: #FFFAEB; color: #B5540A; }  
-.tile-3 { background: #EDFCF5; color: #057857; }  
-.tile-4 { background: #FFF7ED; color: #C2400D; }  
+.tile-0 { background: #F2F5FA; color: #334054; }
+.tile-1 { background: #F0F5FF; color: #1C4FD9; }
+.tile-2 { background: #FFFAEB; color: #B5540A; }
+.tile-3 { background: #EDFCF5; color: #057857; }
+.tile-4 { background: #FFF7ED; color: #C2400D; }
 .thumb-text {
   position: absolute;
   left: 50%;

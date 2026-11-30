@@ -708,4 +708,5 @@ button::after {
 .senior-page .chips { row-gap: 8px; }
 .senior-page .btn-row { flex-wrap: wrap; }
 .senior-page .btn-row button { min-width: 112px; }
-.senior-page .row-link, .senior-page .sheet-cancel { min-height: 48px; display: flex; align-items: center; justify-content: center; }
+.senior-page .row-link, .senior-page .sheet-cancel { min-width: var(--tap-min); min-height: var(--tap-min); box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
+.senior-page .chip { min-width: var(--tap-min); box-sizing: border-box; }
