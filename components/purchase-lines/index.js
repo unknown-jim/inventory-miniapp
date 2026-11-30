@@ -12,7 +12,7 @@ function rowTotals(lines) {
 function emptyLine() {
   return {
     editingId: '', productId: '', productName: '', options: [], targetKey: '',
-    qty: '', unitPrice: '', choosing: false, keyword: '', choices: []
+    qty: '', unitPrice: '', priceTouched: false, choosing: false, keyword: '', choices: []
   }
 }
 
@@ -45,7 +45,7 @@ Component({
       if (initial && initial.productId) {
         this.selectProduct(initial.productId)
         if (initial.skuId) this.pickTarget({ currentTarget: { dataset: { key: initial.skuId } } })
-        this.setData({ qty: initial.qty, unitPrice: initial.unitPrice, remark: initial.remark })
+        this.setData({ qty: initial.qty, unitPrice: initial.unitPrice, priceTouched: !!initial.manualPrice, remark: initial.remark })
       }
     }
   },
@@ -75,18 +75,23 @@ Component({
         options = [{ key: 'product', skuId: '', target: 'product', stock: product.stock, label: '商品现货', cost: product.costPrice }]
       }
       const first = options.length === 1 || (options[0] && options[0].target === 'blank') ? options[0] : null
+      const previous = id === this.data.productId && options.find(option => option.key === this.data.targetKey)
+      const selected = previous || first
+      const keepPrice = !!previous && this.data.priceTouched
       this.setData({ productId: product.id, productName: product.name, options: options,
-        targetKey: first ? first.key : '', unitPrice: first ? String(first.cost) : '', choosing: false })
+        targetKey: selected ? selected.key : '', priceTouched: keepPrice,
+        unitPrice: keepPrice ? this.data.unitPrice : (selected ? String(selected.cost) : ''), choosing: false })
     },
     pickTarget(e) {
       const key = e.currentTarget.dataset.key
       if (key === this.data.targetKey) return
       const option = this.data.options.find(function (item) { return item.key === key })
-      if (option) this.setData({ targetKey: key, unitPrice: String(option.cost) })
+      if (option) this.setData({ targetKey: key, unitPrice: String(option.cost), priceTouched: false })
     },
     input(e) {
       const patch = {}
       patch[e.currentTarget.dataset.field] = e.detail.value
+      if (e.currentTarget.dataset.field === 'unitPrice') patch.priceTouched = true
       this.setData(patch)
     },
     saveLine() {
@@ -117,7 +122,7 @@ Component({
       const line = this.data.lines.find(function (row) { return row.lineId === e.currentTarget.dataset.id })
       if (!line) return
       this.selectProduct(line.productId)
-      this.setData({ editingId: line.lineId, targetKey: line.skuId || 'product', qty: String(line.qty), unitPrice: String(line.unitPrice) })
+      this.setData({ editingId: line.lineId, targetKey: line.skuId || 'product', qty: String(line.qty), unitPrice: String(line.unitPrice), priceTouched: true })
     },
     cancelLine() { this.setData(emptyLine()) },
     removeLine(e) {

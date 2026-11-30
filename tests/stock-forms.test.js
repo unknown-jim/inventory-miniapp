@@ -46,9 +46,9 @@ vm.runInNewContext(fs.readFileSync(path.join(root, 'components/purchase-lines/in
     throw Error(name)
   }
 })
-function component() {
+function component(properties) {
   const obj = Object.assign({}, definition.methods, {
-    properties: {}, data: JSON.parse(JSON.stringify(definition.data)),
+    properties: properties || {}, data: JSON.parse(JSON.stringify(definition.data)),
     setData(patch) { Object.assign(this.data, patch) }, triggerEvent() {}
   })
   definition.lifetimes.attached.call(obj)
@@ -62,6 +62,16 @@ function add(panel, product, sku, qty, price) {
   assert.strictEqual(panel.saveLine(), true)
 }
 async function run() {
+  const handoff = component({ initialLine: { productId: hoodie.id, skuId: finished.id, qty: '2', unitPrice: '18.70', manualPrice: true, remark: '按商议价' } })
+  handoff.choose()
+  handoff.pick(event({ id: hoodie.id }))
+  assert.strictEqual(handoff.data.targetKey, finished.id)
+  assert.strictEqual(handoff.data.unitPrice, '18.70', '重选相同商品和入库格应保留手工价')
+  handoff.pickTarget(event({ key: blank.id }))
+  assert.strictEqual(handoff.data.unitPrice, String(blank.costPrice), '切到不同库存格应取新格进价')
+  handoff.input({ currentTarget: { dataset: { field: 'unitPrice' } }, detail: { value: '9.80' } })
+  handoff.selectProduct(hoodie.id)
+  assert.strictEqual(handoff.data.unitPrice, '9.80')
   const panel = component()
   panel.review()
   assert.strictEqual(panel.data.stage, 'edit')

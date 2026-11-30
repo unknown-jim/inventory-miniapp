@@ -60,7 +60,8 @@ module.exports = function registerPage(Page) {
       if (!this.data.extensions) return
       const d = this.data
       this.setData({ batchMode: true, initialLine: {
-        productId: d.productId, skuId: d.skuId, qty: d.qty, unitPrice: d.unitPrice, remark: d.remark
+        productId: d.productId, skuId: d.skuId, qty: d.qty, unitPrice: d.unitPrice,
+        manualPrice: d.priceTouched, remark: d.remark
       } })
     },
 
@@ -122,8 +123,10 @@ module.exports = function registerPage(Page) {
       const seen = {}
       const out = []
       const lines = []
+      const extensions = this.data.extensions
       records.forEach(function (record) {
-        inventory.recordLines(record).forEach(function (line) { lines.push(line) })
+        // 同单同格可以有不同进价，最后一行是这张单记下的最新价格。
+        inventory.recordLines(record).slice().reverse().forEach(function (line) { lines.push(line) })
       })
       lines.forEach(function (line) {
         if (out.length >= RECENT_KEEP) return
@@ -136,13 +139,15 @@ module.exports = function registerPage(Page) {
         if (!product) return
         const sku = skuId ? store.getSku(skuId) : null
         if (skuId && !sku) return
-        if (sku && !sku.isBlank && inventory.isBlankProcess(product)) return
+        const needsBatch = !!(sku && !sku.isBlank && inventory.isBlankProcess(product))
+        if (needsBatch && !extensions) return
         const spec = sku && !sku.isBlank ? inventory.specText(sku.color, sku.size) : ''
         seen[key] = true
         out.push({
           key: key,
           productId: productId,
           skuId: skuId,
+          needsBatch: needsBatch,
           unitPrice: String(inventory.toNumber(line.unitPrice)),
           label: spec ? (product.name + ' · ' + spec) : product.name
         })
@@ -314,6 +319,12 @@ module.exports = function registerPage(Page) {
         return item.key === key
       })
       if (!hit) return
+      if (hit.needsBatch) {
+        if (this.data.extensions) {
+          this.setData({ batchMode: true, initialLine: Object.assign({}, hit, { qty: '', manualPrice: true, remark: this.data.remark }) })
+        }
+        return
+      }
       // 两处都把 unitPrice 和 priceTouched **一起**写，理由同 pricePatch 的注释。
       // 先清空是既有写法：清掉之后 applyProductState 的 keepPrice 判假，整套状态照
       // 新商品/新格重建，不留上一次的残值。
