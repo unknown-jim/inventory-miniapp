@@ -156,7 +156,13 @@
 }
 
 .take-hint { margin: 10px 0; font-size: 17px; }
-.take-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: baseline; padding: 16px 4px; }
+.take-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 16px 4px 16px calc(var(--space-lg) + 6rpx + var(--space-md));
+}
 .take-row .blank-dot-wrap { display: none; }
 .take-name { font-size: 20px; min-width: 0; }
 .take-entry { display: flex; gap: 12px; align-items: center; grid-column: span 2; justify-content: space-between; }
