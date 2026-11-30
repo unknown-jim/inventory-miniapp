@@ -13,6 +13,6 @@
 .purchase-large .btn-ghost, .purchase-large .btn-primary, .purchase-large .text-btn, .purchase-large .choice, .purchase-large .chip, .purchase-large .field-input { font-size: 18px; min-height: 48px; }
 .purchase-large .btn-primary { min-height: 56px; }
 .purchase-large .btn-primary, .purchase-large .btn-ghost, .purchase-large .choice { width: 100%; box-sizing: border-box; }
-.purchase-large .text-btn, .purchase-large .chip { width: auto; }
+.purchase-large .text-btn, .purchase-large .chip { width: auto; min-width: 48px; }
 .purchase-large .field-row { display: block; }
 .purchase-large .field { display: block; width: 100%; }

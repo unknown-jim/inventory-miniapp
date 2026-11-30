@@ -680,4 +680,8 @@ assert.match(seniorRecordsCss, /\.record-amount\s*\{[^}]*overflow-wrap:\s*anywhe
 const seniorRowLinkRule = read('app.wxss').match(/\.senior-page \.row-link[^{}]*\{([^}]*)\}/)[1]
 assert.match(seniorRowLinkRule, /min-width:\s*var\(--tap-min\)/, '移出成员等短文字操作也要有完整点击宽度')
 
+const seniorPurchaseCss = read('components/purchase-lines/index.wxss')
+assert.match(seniorPurchaseCss, /\.purchase-large \.text-btn[^{}]*\{[^}]*min-width:\s*48px\b/,
+  '大字版进货明细的「修改」「移除」须保留至少 48px 的点击宽度')
+
 console.log('ui-scale tests passed')
