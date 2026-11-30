@@ -52,6 +52,14 @@ const INDEXES = [
   {
     indexName: 'shopId',
     keys: [{ name: 'shopId', direction: '1' }]
+  },
+  {
+    indexName: 'bookId_stockKeys_sortKey',
+    keys: [
+      { name: 'bookId', direction: '1' },
+      { name: 'stockKeys', direction: '1' },
+      { name: 'sortKey', direction: '-1' }
+    ]
   }
 ]
 

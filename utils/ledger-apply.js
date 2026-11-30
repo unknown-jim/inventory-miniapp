@@ -12,6 +12,7 @@ const MUTATIONS = [
   'addSale',
   'addReturn',
   'addConvert',
+  'addProcess',
   'addAdjust',
   'addPayment',
   'addOpening',
@@ -24,11 +25,10 @@ const MUTATIONS = [
 
 // 流水文档比 2a 的 record 多出来的字段，全是单头派生物（索引和游标用）。
 // fromRecordDoc 把它们剥掉就回到 record 原样，所以往返不会改形状。
-const RECORD_DOC_KEYS = ['_id', 'bookId', 'shopId', 'sortKey', 'saleOrderId', 'productId', 'skuId']
+const RECORD_DOC_KEYS = ['_id', 'bookId', 'shopId', 'sortKey', 'saleOrderId', 'productId', 'skuId', 'stockKeys']
 
-// 单行单：lines[0] 的商品和规格可以安全地提到单头做索引。
-// out / return 是多行，单头留空 —— 唯一用到这条索引的 latestPurchase 只查 in。
-const SINGLE_LINE_TYPES = ['in', 'convert', 'adjust_in', 'adjust_out']
+// 保留这些类型既有的首行索引。完整的进货位置另由 stockKeys 索引覆盖。
+const HEAD_STOCK_TYPES = ['in', 'convert', 'adjust_in', 'adjust_out']
 
 // 账本文档的流水形态版本。2b-1 之前流水住在 ledgers.records 数组里（版本 1），
 // 2b-1 起住在 ledger_records 集合里（版本 2）。emptyLedger 盖这个章 ——
@@ -123,9 +123,16 @@ function toRecordDoc(record, bookId, shopId) {
   doc.sortKey = makeSortKey(doc.createdAt, id)
   // 一张退货单只能退同一张销售单，所以 saleOrderId 能提到单头（见 docs/cloud-ledger.md）
   doc.saleOrderId = type === 'return' ? String(head.saleOrderId || '') : ''
-  const single = SINGLE_LINE_TYPES.indexOf(type) >= 0
-  doc.productId = single ? String(head.productId || '') : ''
-  doc.skuId = single ? String(head.skuId || '') : ''
+  const indexHead = HEAD_STOCK_TYPES.indexOf(type) >= 0
+  doc.productId = indexHead ? String(head.productId || '') : ''
+  doc.skuId = indexHead ? String(head.skuId || '') : ''
+  const stockKeys = new Set()
+  lines.forEach(function (line) {
+    if (!line.productId) return
+    stockKeys.add(JSON.stringify([line.productId]))
+    if (type === 'in') stockKeys.add(JSON.stringify([line.productId, line.skuId || '']))
+  })
+  if (stockKeys.size) doc.stockKeys = Array.from(stockKeys)
   return doc
 }
 
@@ -632,6 +639,14 @@ function recordsNeeded(action, payload, loaded) {
     return need
   }
 
+  const snapshot = inventory.firstLine(existing).beforeStock != null
+  if (existing.type === 'in' || (existing.type === 'convert' && snapshot)) {
+    need.stockHistory = {
+      from: existing.createdAt, id: existing.id, legacy: !snapshot,
+      products: inventory.recordLines(existing).map(function (line) { return line.productId })
+    }
+    if (snapshot && !(existing.type === 'in' && existing.purchaseKind !== 'items' && action === 'deleteRecord')) return need
+  }
   if (existing.type === 'return') {
     // 退货单和被退销售单必须在同一个事务里写，否则 returnedQty 会跨文档半写。
     // 同时要这张销售单的**全部退货单**：改退货会挪动同单其余退货单的份额，
@@ -642,10 +657,13 @@ function recordsNeeded(action, payload, loaded) {
     pushUnique(need.saleReturns, String((inventory.firstLine(existing) || {}).saleOrderId || ''))
   } else if (existing.type === 'in') {
     // 「集合去掉一个元素之后的最大值」由原集合前 2 名一定能确定，所以取 2 条
-    const line = inventory.firstLine(existing)
-    need.purchases.push({
-      productId: String((line && line.productId) || ''),
-      skuId: String((line && line.skuId) || '')
+    inventory.recordLines(existing).forEach(function (line) {
+      const productId = String(line.productId || '')
+      const skuId = String(line.skuId || '')
+      if (!need.purchases.some(function (key) { return key.productId === productId && key.skuId === skuId })) {
+        need.purchases.push({ productId: productId, skuId: skuId })
+        if (!snapshot) need.purchases.push({ productId: productId, skuId: skuId, before: makeSortKey(existing.createdAt, existing.id) })
+      }
     })
   } else if (existing.type === 'out') {
     // 有退货的销售单：改欠款基准（金额 / 实收 / 单价 / 客户）会让冻结在退货单头
@@ -683,7 +701,7 @@ async function fetchNeeded(store, need, loaded) {
   }
   for (let i = 0; i < need.purchases.length; i++) {
     const key = need.purchases[i]
-    const found = await store.latestPurchases(key.productId, key.skuId)
+    const found = await store.latestPurchases(key.productId, key.skuId, key.before)
     for (let n = 0; n < found.length; n++) {
       const record = found[n]
       const known = loaded.latestPurchases.some(function (item) {
@@ -691,6 +709,23 @@ async function fetchNeeded(store, need, loaded) {
       })
       if (!known) loaded.latestPurchases.push(record)
     }
+  }
+  if (need.stockHistory && store.stockHistory) {
+    loaded.stockHistory = await store.stockHistory(need.stockHistory)
+  } else if (need.stockHistory) {
+    loaded.stockHistory = []
+    const request = need.stockHistory
+    const products = new Set(request.products)
+    let cursor = ''
+    do {
+      const page = await store.page({ from: request.from, cursor: cursor, limit: RECORD_PAGE_LIMIT })
+      page.records.forEach(function (record) {
+        if (record.id !== request.id && inventory.recordLines(record).some(function (line) { return products.has(line.productId) })) {
+          loaded.stockHistory.push(record)
+        }
+      })
+      cursor = page.hasMore ? page.cursor : ''
+    } while (cursor)
   }
   for (let i = 0; i < need.saleReturns.length; i++) {
     const saleId = need.saleReturns[i]
@@ -724,7 +759,7 @@ function applyMutation(ledger, action, payload, now, nextId, loaded) {
   loaded = loaded || emptyLoaded()
   const loadedById = loaded.byId || {}
   const loadedSales = loaded.saleOrders || []
-  const loadedPurchases = loaded.latestPurchases || []
+  const loadedPurchases = (loaded.latestPurchases || []).concat(loaded.stockHistory || [])
   const loadedSaleReturns = loaded.saleReturns || []
 
   const next = listsOf(ledger)
@@ -992,8 +1027,9 @@ function applyMutation(ledger, action, payload, now, nextId, loaded) {
     // applied.records = 新退货单 + 被退销售单（returnedQty 已同步）
     commitRecords(loadedSales, applied.records)
     result.recordsCreated = applied.recordsCreated
-  } else if (action === 'addConvert') {
-    const applied = inventory.applyConvert(
+  } else if (action === 'addConvert' || action === 'addProcess') {
+    const transfer = action === 'addProcess' ? inventory.applyProcess : inventory.applyConvert
+    const applied = transfer(
       next.products,
       [],
       payload,

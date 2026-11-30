@@ -52,13 +52,14 @@
   - **这些表的权威清单只有一份**：`scripts/wxcloud-ensure-acl.js` 的 `COLLECTIONS`。`wxcloud-deploy-ledger.js` 的建表清单直接取它，不另抄——两份清单漂开过一次，后果是部署跑到设 ACL 那步撞「集合不存在」而中断，函数已上传、却停在云存储 ACL 之前。
   - `ledger_records` 是 2b-1 从 `ledgers.records` 数组里拆出来的**当前流水表**，一单一条文档，`_id` = `bookId_recordId`，排序键 `sortKey` = `pad13(createdAt)_id`。**2b-3 起新代码不再生产 `ledgers.records`**：`emptyLedger()` 不建这个字段、`applyMutation` 不再携带它，而 `putLedger` 是整文档 `set()`，所以任何一次记账都会把它从文档里删掉。库里还带着它的只剩**升级前留下的老文档**（以及 `ledger_clears` 里的老快照，那是另一项，见下面「账本升级」的 `mode:'snapshots'`）。
   - **「这本账的流水搬完了没有」2b-3 起是 default-deny 判据**（`ledger-apply.js` 的 `recordsPending`）：只有拿得出正面印章才算搬完 —— ① `recordsMigratedAt` 非空（`migrateRecords` 迁完盖的，`stampOnly` 也盖它）；② `recordsSchema >= 2`（`emptyLedger()` 盖的，「这本账出生就在集合里」）。两个章**并列**，不是升级链：迁完的老店只有①，云上新建的店两个都有。**②要被非空的 `records` 数组一票否决，①不用**——①是「搬家跑完了」，老数组留在原地是那次搬家的既定结果，共存是正常态（三家生产店在 2b-3 部署当刻正是这个形状，否决①就把她们全冻死）；②说的是「这本账出生就没有老流水」，而一份既盖着出生章、又带着非空 `records` 的文档正在推翻这句话本身——它是被带外塞过老流水的（演示店压测灌数据、控制台手改、只恢复了 `ledgers` 没恢复 `ledger_records` 的备份）。不否决它，这种店从头到尾就没被 `assertRecordsReady` 冻过，而且 `rollbackMigration` 只清①不清②，回滚之后店照常营业——本节下面写的「写是冻着的」会变成假话。`tests/ledger-records.test.js` 的 T-C7 / T-C8 钉着这一条。**不要改回「`records` 数组非空」那条老判据**——那是 default-allow：数组丢了（只从备份恢复了 `ledgers`、没恢复 `ledger_records`；或者带外清过文档）它就放行，而放行的后果是新流水写进一个空集合、老账再也拼不回来。拿不准就冻住，冻住有出路（跑 `migrateRecords`，零流水的店走 stamp-only 只补戳），放错了没有。`tests/ledger-records.test.js` 的 T-C1 钉着这一条。
-  - 它需要 **6 条索引**，定义和用途写在 [`cloudfunctions/ledger/ledger-records.js`](../cloudfunctions/ledger/ledger-records.js) 顶部注释里，和这里必须一致。#1–#5 全部避开数组字段；#6 是另一回事（**时间段筛选一条索引都没加**，理由见下面「时间段筛选与期间汇总」）：
+  - 流水使用 **7 条索引**，字段顺序见 [`cloudfunctions/ledger/ledger-records.js`](../cloudfunctions/ledger/ledger-records.js)。时间段查询复用排序键，库存查询使用第 7 条多键索引。
     1. `bookId` ASC, `sortKey` DESC —— `page` / `recentAndToday`
     2. `bookId` ASC, `customerId` ASC, `sortKey` DESC —— `page(customerId)` / `suffixOfCustomer`
     3. `bookId` ASC, `type` ASC, `sortKey` DESC —— `page(type)`
     4. `bookId` ASC, `saleOrderId` ASC, `sortKey` ASC —— 查一张销售单的退货（整体重算用）
     5. `bookId` ASC, `type` ASC, `productId` ASC, `skuId` ASC, `sortKey` DESC —— `latestPurchases`
     6. `shopId` ASC —— `purgeByShop`（删店之后按 `shopId` 分批清流水，见下面「删除店铺」）。**本文件里唯一不带 `bookId` 前缀的查询**：一家店的流水可能散在好几个账套里（当前账套、`newBook` 换掉的旧账套、`mode:'snapshots'` 转出来的 `clr-` 快照账套），账本文档一删就没人拿得到那些 `bookId`，`shopId` 是唯一还认得出它们的字段
+    7. `bookId` ASC, `stockKeys` ASC, `sortKey` DESC。`stockKeys` 由各行商品生成，进货单还包含每个入库位置。改单和撤销按商品重放后续库存变动，按位置查最近进价时同时读旧单头索引。老单无需补写字段。
 - 商品图：图片二进制放云开发存储，商品记录只存 fileID（`shops/{shopId}/products/` 前缀），不进 `ledgers` 文档、不通过 `ledger` 云函数传输。上传、权限、前缀校验、清理边界和容量口径见下面「商品图与云存储」。
 
 建店、加成员、选店、店主删店在低频页，不进 tab，不挂全局组件。店铺页按有没有店分流：没店只展示创建和复制身份，有店后才展示本店、切换、账本和删除。tab 仍留主包。`lazyCodeLoading` 保持开启。`cloudfunctions/` 不进小程序包。
@@ -161,7 +162,7 @@
    部署 `node scripts/wxcloud-deploy-ledger.js` 末尾也会跑同一段。做法是 `@wxcloud/cli` 内部 API：`tcbDescribeDatabaseACL` 读当前标签，不是 `ADMINONLY` 再用 `tcbModifyDatabaseACL` 改。**不要传 region**，一传 `Describe` 会报 `UnknownParameter`。幂等：已经是 `ADMINONLY` 的表会跳过。
 
    标签对照：`ADMINONLY` = 仅管理端可读写；`PRIVATE` = 仅创建者可读写；`ADMINWRITE` = 仅管理端可写；`READONLY` = 所有人可读、仅创建者可写。官方还有第三方平台 HTTP 接口 [dbmodifyacl](https://developers.weixin.qq.com/doc/oplatform/openApi/cloudbase-batch/db-mgnt/api_setpermission.html)，需要 `component_access_token`，本仓库不走那条。同一条脚本现在**也会把云存储权限设为 `READONLY`**（商品图用：控制台里叫「所有用户可读，仅创建者可读写」，做法是 `tcbGetStorageACL` / `tcbModifyStorageACL`，**必须传 `bucket`**、region 可省），为什么是这个标签而不是 `ADMINONLY` 见下面「商品图与云存储」。
-4. 给 `ledger_records` 建上面「集合」那条里列的 **6 条索引**（复合索引，字段顺序和升降序都不能改；漏一条就会退化成全表扫，条数一多就超时）。**这一步不是可选的**：#1–#5 是流水的每一次查询都要用的；#6 是删店后清流水（`purgeByShop`）唯一走的那条，缺了它删店的清理会退化成全表扫。
+4. 部署云函数前，在 `ledger_records` 建好上面列出的 **7 条索引**，保持字段顺序和升降序。第 7 条用于库存改账及非首行进货查询，部署前须核对索引已就绪。
 
    不要在控制台手点。用微信云托管 CLI 的 FlexDB 接口，脚本已写好且可重复执行：
 

@@ -569,8 +569,15 @@ assert.ok(newLists.totals.receivable > 0)
 // 归并时只能拿第一行的 id 当单号（就是 saleOrderIdOf 的 orderId || id 兜底）。
 function normalizeIds(records) {
   return records.map(function (record) {
-    if (record.type !== 'return') return record
-    return Object.assign({}, record, { id: '<return>' })
+    if (record.type === 'return') return Object.assign({}, record, { id: '<return>' })
+    if (record.type !== 'in') return record
+    // 老流水没有记下进货前格子的件数和成本，不能从历史销售额反推这两个值。
+    return Object.assign({}, record, { lines: record.lines.map(function (line) {
+      const oldFields = Object.assign({}, line)
+      delete oldFields.beforeStock
+      delete oldFields.beforeCost
+      return oldFields
+    }) })
   })
 }
 assert.deepStrictEqual(normalizeIds(legacyRecords), normalizeIds(newLists.records))

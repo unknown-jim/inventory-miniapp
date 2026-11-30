@@ -13,11 +13,12 @@ assert.deepStrictEqual(wanted, [
   'bookId:1,type:1,sortKey:-1',
   'bookId:1,saleOrderId:1,sortKey:1',
   'bookId:1,type:1,productId:1,skuId:1,sortKey:-1',
-  'shopId:1'
+  'shopId:1',
+  'bookId:1,stockKeys:1,sortKey:-1'
 ])
 
 assert.strictEqual(indexes.COLLECTION, 'ledger_records')
-assert.strictEqual(indexes.INDEXES.length, 6)
+assert.strictEqual(indexes.INDEXES.length, 7)
 
 const existing = [
   { name: '_id_', keys: [{ name: '_id', direction: '1' }] },
@@ -33,7 +34,8 @@ assert.deepStrictEqual(
     'bookId_type_sortKey',
     'bookId_saleOrderId_sortKey',
     'bookId_type_productId_skuId_sortKey',
-    'shopId'
+    'shopId',
+    'bookId_stockKeys_sortKey'
   ]
 )
 assert.deepStrictEqual(indexes.missingIndexes(existing.concat(indexes.INDEXES), indexes.INDEXES), [])
