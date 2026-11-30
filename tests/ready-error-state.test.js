@@ -93,9 +93,9 @@ function stubWx() {
   }
 }
 
-function loadPage(name, stub) {
+function loadPage(name, stub, section = 'pages') {
   const storePath = require.resolve('../utils/store')
-  const modPath = require.resolve('../pages/' + name + '/' + name + '.js')
+  const modPath = require.resolve('../' + section + '/' + name + '/' + name + '.js')
   const prevStore = require.cache[storePath]
   const prevPage = global.Page
   const prevGetApp = global.getApp
@@ -445,6 +445,40 @@ async function assertRecordFailuresAndLateReplies() {
   assert.strictEqual(page.data.loadErrorRetry, false)
 }
 
+async function assertSearchByPrintedNumber() {
+  const createdAt = new Date(2026, 11, 1, 12).getTime()
+  const sale = { id: 'opaque-id-ab12', type: 'out', createdAt, customerName: '张姐' }
+  const purchase = { id: 'opaque-id-cd34', type: 'in', createdAt }
+  const returned = { id: 'opaque-id-ef56', type: 'return', createdAt }
+  for (const section of ['pages', 'senior']) {
+    let reads = 0
+    const page = loadPage('records', baseStore({
+      listRecords: async ({ cursor }) => {
+        reads++
+        return cursor
+          ? { records: [returned], hasMore: false }
+          : { records: [sale, purchase], hasMore: true, cursor: 'next' }
+      }
+    }), section)
+    await runOnShow(page)
+    function search(value) {
+      page.onSearch({ detail: { value } })
+      return page.data.visibleList.map(row => row.id)
+    }
+    assert.deepStrictEqual(search('S20261201-AB12'), [sale.id], section + ' 销售详情单号')
+    assert.deepStrictEqual(search('sh20261201-ab12'), [sale.id], section + ' 送货单号')
+    assert.deepStrictEqual(search('CK20261201-AB12'), [sale.id], section + ' 选原销售单显示的出库单号')
+    assert.deepStrictEqual(search(' rk20261201-cd34 '), [purchase.id])
+    assert.deepStrictEqual(search('张姐'), [sale.id])
+    assert.deepStrictEqual(search(sale.id), [sale.id])
+    assert.deepStrictEqual(search('TH20261201-EF56'), [])
+    assert.strictEqual(reads, 1, '搜索仅检查已加载流水')
+    await page.onLoadMore()
+    assert.deepStrictEqual(page.data.visibleList.map(row => row.id), [returned.id])
+    assert.deepStrictEqual(search(''), [sale.id, purchase.id, returned.id])
+  }
+}
+
 // ---------------------------------------------------------------------------
 let chain = Promise.resolve()
 PAGES.forEach(function (name) {
@@ -458,6 +492,7 @@ chain
   .then(assertMemberReadsStayWithTheirShop)
   .then(assertMemberConfirmationClosesOnResume)
   .then(assertRecordFailuresAndLateReplies)
+  .then(assertSearchByPrintedNumber)
   .then(assertSaleReturnSplitsTwoClasses)
   .then(assertPermanentStaysAnchored)
   .then(function () {

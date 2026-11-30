@@ -145,7 +145,13 @@ module.exports = function registerPage(Page) {
       noteText = parts.join(' · ')
     }
 
+    const documentNumbers = [util.formatRecordDocNo(record)]
+    if (item.isOut) {
+      // 同笔销售在送货单上有送货单号，在标准版选原单时显示出库单号。
+      documentNumbers.push(util.formatDeliveryDocNo(record), util.formatDocNo(record))
+    }
     return Object.assign({}, item, {
+      documentNumbers: documentNumbers.join(' '),
       lineKeywords: inventory.recordLines(record).map(function (line) {
         return [line.productName, line.sku, line.color, line.size].filter(Boolean).join(' ')
       }).join(' '),
@@ -171,6 +177,7 @@ module.exports = function registerPage(Page) {
     if (!q) return true
     const parts = [
       item.id,
+      item.documentNumbers,
       item.customerText,
       item.customerName,
       item.productName,

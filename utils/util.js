@@ -32,6 +32,16 @@ function formatDocNo(record, prefix) {
   return kind + ymd + '-' + tail
 }
 
+const RECORD_PREFIX = { out: 'S', in: 'RK', return: 'TH', pay: 'SK', opening: 'QC', convert: 'GG', adjust: 'TZ' }
+
+function formatRecordDocNo(record) {
+  return formatDocNo(record, RECORD_PREFIX[record.type] || 'TZ')
+}
+
+function formatDeliveryDocNo(record) {
+  return formatDocNo(record, 'SH')
+}
+
 function productById(products) {
   const map = {}
   ;(products || []).forEach(function (item) {
@@ -63,11 +73,7 @@ function withSlipView(order, receivable, products, shopName) {
   const productsMap = productById(products)
   const operatorName = String(order.operatorName || '').trim()
   return {
-    docNo: formatDocNo({
-      createdAt: order.createdAt,
-      type: 'out',
-      id: order.id
-    }, 'SH'),
+    docNo: formatDeliveryDocNo(order),
     timeText: formatDateTime(order.createdAt),
     shopName: String(shopName || '').trim(),
     operatorName: operatorName,
@@ -414,6 +420,8 @@ module.exports = {
   formatDate: formatDate,
   formatDateTime: formatDateTime,
   formatDocNo: formatDocNo,
+  formatRecordDocNo: formatRecordDocNo,
+  formatDeliveryDocNo: formatDeliveryDocNo,
   withView: withView,
   withRecordView: withRecordView,
   withCustomerView: withCustomerView,

@@ -262,8 +262,7 @@ module.exports = function registerPage(Page) {
         // 与流水列表同一份（同一张单在两屏上不该长两样）。
         tagClass: view.tagClass,
         directionTagText: view.isAdjust ? view.typeText : '',
-        docNoText: '单号 ' + util.formatDocNo(record,
-          view.isOut ? 'S' : (view.isIn ? 'RK' : (view.isReturn ? 'TH' : (view.isPay ? 'SK' : (view.isOpening ? 'QC' : (view.isConvert ? 'GG' : 'TZ')))))),
+        docNoText: '单号 ' + util.formatRecordDocNo(record),
         hasReturned: returned > 0,
         returnedText: util.money(returned),
         returnSplitText: returned > 0 ? '已退货值合计，明细见退货单' : '',
