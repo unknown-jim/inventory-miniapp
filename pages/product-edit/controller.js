@@ -554,13 +554,10 @@ module.exports = function registerPage(Page) {
         })
         await this.writeBack('names', this.data.name)
         wx.showToast({ title: '已保存', icon: 'success' })
-        setTimeout(function () {
-          wx.navigateBack()
-        }, 400)
+        navigation.returnAfterSave(this, '/pages/products/products')
       } catch (error) {
-        util.showError(error)
-      } finally {
         this.setData({ saving: false })
+        util.showError(error)
       }
     },
 

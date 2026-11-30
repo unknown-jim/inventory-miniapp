@@ -1,6 +1,7 @@
 module.exports = function registerPage(Page) {
   const store = require('../../utils/store')
   const util = require('../../utils/util')
+  const navigation = require('../../utils/ui-navigation')
 
   // 删除确认的红。wx.showModal 的 confirmColor 只吃颜色字面量，读不到 app.wxss 里的
   // var(--color-red-600)。值 = 稿 red/600 也就是节点 4:643 绑的那枚变量 3:37 = #DB2626。
@@ -21,6 +22,7 @@ module.exports = function registerPage(Page) {
     data: {
       id: '',
       isEdit: false,
+      saving: false,
       name: '',
       names: [],
       nameInput: '',
@@ -182,6 +184,8 @@ module.exports = function registerPage(Page) {
     },
 
     async save() {
+      if (this.data.saving) return
+      this.setData({ saving: true })
       try {
         // 落盘的 productKind 直接读 withKind 维护的镜像，不再另算一遍——
         // colors/sizes/blankPool 的每一个写入点都过 withKind（见上面的注释和
@@ -200,10 +204,9 @@ module.exports = function registerPage(Page) {
           sizes: hasSpecs ? this.data.sizes : []
         })
         wx.showToast({ title: '已保存', icon: 'success' })
-        setTimeout(function () {
-          wx.navigateBack()
-        }, 400)
+        navigation.returnAfterSave(this, '/pages/categories/categories')
       } catch (error) {
+        this.setData({ saving: false })
         util.showError(error)
       }
     },

@@ -1,6 +1,12 @@
 
 <view class="page senior-page">
   <view class="senior-title form-title">客户资料</view>
+  <view wx:if="{{loadErrorText}}" class="card">
+    <view>{{loadErrorText}}</view>
+    <button wx:if="{{loadErrorRetry}}" class="btn-ghost" bindtap="onShow">重试</button>
+  </view>
+  <view wx:elif="{{!formLoaded}}" class="card">正在加载客户资料…</view>
+  <block wx:else>
   <view class="accent-hairline"></view>
   <view class="card accent-subtle">
     <view class="field">
@@ -63,8 +69,9 @@
         class="btn-primary js-edit-save"
         bindtap="save"
         disabled="{{!canSave || saving}}"
-      >保存</button>
+      >{{saving ? '保存中…' : '保存'}}</button>
     </view>
   </view>
+  </block>
 </view>
 <confirm-dialog id="confirmDialog" />

@@ -38,6 +38,19 @@ function switchTab(options) {
   return wx.reLaunch(Object.assign({}, options, { url: destination(options.url, true) }))
 }
 
+// 保存回执到达后只返回仍在前台的原表单。直达的编辑页没有上一页时打开所属列表。
+function returnAfterSave(page, listUrl) {
+  setTimeout(function () {
+    const pages = stack()
+    if (pages[pages.length - 1] !== page) return
+    const url = destination(listUrl, currentIsSenior())
+    wx.navigateBack({ fail() {
+      const current = stack()
+      if (current[current.length - 1] === page) wx.reLaunch({ url: url })
+    } })
+  }, 400)
+}
+
 // 页面转场中微信可能返回 reLaunch:fail timeout。只在原页面仍处于栈顶时重试一次。
 function launchVersionPage(url, success, fail) {
   const pages = stack()
@@ -154,4 +167,4 @@ function showHint(page) {
   if (page._hintTimer.unref) page._hintTimer.unref()
 }
 
-module.exports = { mode, destination, navigateTo, redirectTo, switchTab, openVersion, standardPage }
+module.exports = { mode, destination, navigateTo, redirectTo, switchTab, returnAfterSave, openVersion, standardPage }

@@ -2,6 +2,8 @@ module.exports = function registerPage(Page) {
   const store = require('../../utils/store')
   const util = require('../../utils/util')
   const inventory = require('../../utils/inventory')
+  const navigation = require('../../utils/ui-navigation')
+  const fields = ['name', 'phone', 'address', 'remark']
 
   // 客户编辑 / 新增。设计稿 Screen/09b 客户编辑 4:1116、变体/名称空底栏 13:395、
   // caption 9:56。B9 起本页只剩「一张表单」这一件事：
@@ -21,11 +23,16 @@ module.exports = function registerPage(Page) {
       remark: '',
       canSave: false,
       saving: false,
+      formLoaded: false,
       canDelete: false,
-      deleteNote: ''
+      deleteNote: '',
+      loadErrorText: '',
+      loadErrorRetry: false
     },
 
     onLoad(query) {
+      this.originShop = store.getShopId()
+      this.bookKey = store.isReady() ? store.getBookKey() : ''
       this.selectAfterSave = query.select === '1'
       if (!query.id) {
         wx.setNavigationBarTitle({ title: '新增客户' })
@@ -35,16 +42,48 @@ module.exports = function registerPage(Page) {
       wx.setNavigationBarTitle({ title: '编辑客户' })
     },
 
+    inBook() {
+      return !this.expired && (!this.originShop || this.originShop === store.getShopId()) &&
+        (!this.bookKey || this.bookKey === store.getBookKey())
+    },
+
+    expire(text) {
+      this.expired = true
+      this.formReady = false
+      this.sourceFields = null
+      this.setData({ name: '', phone: '', address: '', remark: '', deleteNote: '',
+        canSave: false, canDelete: false, saving: false, loadErrorText: text, loadErrorRetry: false })
+    },
+
     async onShow() {
-      if (!this.data.id) return
-      if (!(await store.ready())) return
-      this.fillCustomer(this.data.id)
+      if (this.expired) return
+      const request = {}
+      this.loadRequest = request
+      this.formReady = false
+      if (!this.inBook()) return this.expire('账本已切换，请返回重新打开客户资料。')
+      const failure = await store.readyOrFailure()
+      if (request !== this.loadRequest) return
+      if (!this.inBook()) return this.expire('账本已切换，请返回重新打开客户资料。')
+      if (failure) {
+        this.setData({ loadErrorText: failure.text, loadErrorRetry: failure.retryable })
+        return
+      }
+      this.originShop = store.getShopId()
+      this.bookKey = store.getBookKey()
+      this.formReady = true
+      this.setData({ formLoaded: true, loadErrorText: '', loadErrorRetry: false })
+      if (this.data.isEdit) this.fillCustomer(this.data.id)
+    },
+
+    onUnload() {
+      this.expired = true
+      this.loadRequest = null
     },
 
     fillCustomer(id) {
       const customer = store.getCustomer(id)
-      if (!customer) {
-        wx.showToast({ title: '客户不存在', icon: 'none' })
+      if (!customer || customer.archived) {
+        this.expire('客户已删除，请返回客户列表。')
         return
       }
       // accountOf(null) 是「空账户」构造器，是 tests/no-client-cloud-db.test.js
@@ -65,24 +104,28 @@ module.exports = function registerPage(Page) {
         || inventory.round2(account.paidAmount) !== 0
         || inventory.round2(account.receivable) !== 0
         || inventory.round2(account.prepay) !== 0
-      this.setData({
-        id: customer.id,
-        isEdit: true,
-        name: customer.name,
-        phone: customer.phone,
-        address: customer.address,
-        remark: customer.remark,
-        canSave: !!String(customer.name || '').trim(),
+      // 与上一次加载的档案逐项比较。保留手动清空的值，未编辑的字段跟随最新档案。
+      const previous = this.sourceFields
+      const source = {}
+      const form = {}
+      fields.forEach(field => {
+        source[field] = customer[field] || ''
+        form[field] = previous && this.data[field] !== previous[field] ? this.data[field] : source[field]
+      })
+      this.sourceFields = source
+      this.setData(Object.assign(form, {
+        canSave: !!String(form.name).trim(),
         canDelete: !hasLedger,
         // 稿 note 4:1135 少了条数：条数要翻完全部分页才数得出来，
         // 为一句提示语发 N 次云调用不值（规格 §6-8）。
         deleteNote: hasLedger
           ? (customer.name + '有往来记录，不能删。只有从没记过账的客户可以删。')
           : ''
-      })
+      }))
     },
 
     onField(e) {
+      if (this.expired) return
       const patch = {}
       const field = e.currentTarget.dataset.field
       patch[field] = e.detail.value
@@ -92,7 +135,9 @@ module.exports = function registerPage(Page) {
     },
 
     async save() {
-      if (!this.data.canSave || this.data.saving) return
+      if (!this.formReady || !this.inBook() || this.data.saving) return
+      if (this.data.isEdit) this.fillCustomer(this.data.id)
+      if (!this.data.canSave) return
       this.setData({ saving: true })
       try {
         const saved = await store.saveCustomer({
@@ -102,24 +147,23 @@ module.exports = function registerPage(Page) {
           address: this.data.address,
           remark: this.data.remark
         })
+        if (!this.inBook()) return
         if (this.selectAfterSave) {
           getApp().setSelectedCustomer(saved.id)
         }
         // 成功之后**不复位 saving**：页面正在退出，复位只会给连点留一个窗口
         wx.showToast({ title: '已保存', icon: 'success' })
-        setTimeout(function () {
-          wx.navigateBack()
-        }, 400)
+        navigation.returnAfterSave(this, '/pages/customers/customers')
       } catch (error) {
+        if (!this.inBook()) return
         this.setData({ saving: false })
         util.showError(error)
       }
     },
 
     async remove() {
-      // 不可删时按钮压根不渲染；这一句是防御，不是判据
-      if (!this.data.canDelete) return
-          const dlg = this.selectComponent('#confirmDialog')
+      if (!this.formReady || !this.inBook() || !this.data.canDelete || this.data.saving) return
+      const dlg = this.selectComponent('#confirmDialog')
       const res = await dlg.open({
         title: '删除客户',
         body: '「' + this.data.name + '」从没记过账，删掉不影响任何流水。删了不能撤销。',
@@ -128,16 +172,17 @@ module.exports = function registerPage(Page) {
         confirmTone: 'danger',
         note: '删除不可撤销。'
       })
-      if (!res.confirm) return
-        try {
-          await store.deleteCustomer(this.data.id)
-          wx.showToast({ title: '已删除', icon: 'success' })
-          setTimeout(function () {
-            wx.navigateBack()
-          }, 400)
-        } catch (error) {
-          util.showError(error)
-        }
+      if (!res.confirm || !this.formReady || !this.inBook() || this.data.saving) return
+      this.fillCustomer(this.data.id)
+      if (!this.data.canDelete) return
+      try {
+        await store.deleteCustomer(this.data.id)
+        if (!this.inBook()) return
+        wx.showToast({ title: '已删除', icon: 'success' })
+        navigation.returnAfterSave(this, '/pages/customers/customers')
+      } catch (error) {
+        if (this.inBook()) util.showError(error)
+      }
     }
   })
 }

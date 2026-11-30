@@ -109,7 +109,7 @@
   </view>
   <view aria-role="button" wx:if="{{isEdit}}" class="danger-link js-ce-remove" bindtap="remove">删除种类</view>
   <view class="save-bar">
-    <button class="btn-primary save-btn js-ce-save" bindtap="save">保存</button>
+    <button class="btn-primary save-btn js-ce-save" disabled="{{saving}}" bindtap="save">{{saving ? '保存中…' : '保存'}}</button>
   </view>
 </view>
 <confirm-dialog id="confirmDialog" />
