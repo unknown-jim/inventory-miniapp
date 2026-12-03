@@ -74,10 +74,14 @@ function aggregateByType(records, selectedTypes) {
     const t = rec && rec.type
     if (!buckets[t]) return
     if (!all && !want[t]) return
-    buckets[t].count += 1
-    buckets[t].amount = inventory.round2(buckets[t].amount + inventory.toNumber(rec.amount))
+    const key = t === 'convert' && rec.convertKind === 'process' ? 'process' : t
+    if (!buckets[key]) buckets[key] = { type: 'process', label: '提前加工', count: 0, amount: 0 }
+    buckets[key].count += 1
+    buckets[key].amount = inventory.round2(buckets[key].amount + inventory.toNumber(rec.amount))
   })
-  return EXPORT_TYPE_ORDER.map(function (t) { return buckets[t] })
+  const result = EXPORT_TYPE_ORDER.map(function (t) { return buckets[t] })
+  if (buckets.process) result.splice(EXPORT_TYPE_ORDER.indexOf('convert') + 1, 0, buckets.process)
+  return result
 }
 
 function typesLabel(selectedTypes) {
@@ -85,7 +89,7 @@ function typesLabel(selectedTypes) {
     return '全部类型'
   }
   return selectedTypes.map(function (t) {
-    return EXPORT_TYPE_LABELS[t] || t
+    return t === 'convert' ? '改规格 / 提前加工' : EXPORT_TYPE_LABELS[t] || t
   }).join('、')
 }
 
@@ -100,6 +104,8 @@ function previewLines(buckets, moneyFmt) {
       lines.push(b.label + ' ' + b.count + ' 笔 · 应收 ' + fmt(b.amount))
     } else if (b.type === 'in') {
       lines.push(b.label + ' ' + b.count + ' 笔 · ' + fmt(b.amount))
+    } else if (b.type === 'process') {
+      lines.push(b.label + ' ' + b.count + ' 笔')
     } else if (b.count) {
       lines.push(b.label + ' ' + b.count + ' 笔 · ' + fmt(b.amount))
     }

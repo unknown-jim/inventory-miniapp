@@ -6,9 +6,8 @@ const wxml = fs.readFileSync(
   path.join(__dirname, '../pages/product-edit/product-edit.wxml'),
   'utf8'
 )
-const editJs = fs.readFileSync(
-  path.join(__dirname, '../pages/product-edit/product-edit.js'),
-  'utf8'
+const editJs = require('./read-page-source')(
+  path.join(__dirname, '../pages/product-edit/product-edit.js')
 )
 const editWxss = fs.readFileSync(
   path.join(__dirname, '../pages/product-edit/product-edit.wxss'),
@@ -148,9 +147,8 @@ assert.ok(
 const productsCard = productsWxml.slice(productsCardAt)
 assert.ok(productsCard.indexOf('条码') < 0)
 
-const productsJs = fs.readFileSync(
-  path.join(__dirname, '../pages/products/products.js'),
-  'utf8'
+const productsJs = require('./read-page-source')(
+  path.join(__dirname, '../pages/products/products.js')
 )
 assert.ok(productsJs.indexOf('expandedId') < 0)
 assert.ok(productsJs.indexOf('toggleSpecs') < 0)
@@ -176,9 +174,8 @@ const recordsWxml = fs.readFileSync(
   path.join(__dirname, '../pages/records/records.wxml'),
   'utf8'
 )
-const recordsJs = fs.readFileSync(
-  path.join(__dirname, '../pages/records/records.js'),
-  'utf8'
+const recordsJs = require('./read-page-source')(
+  path.join(__dirname, '../pages/records/records.js')
 )
 assert.ok(/\{\s*key:\s*'adjust',\s*label:\s*'调整'\s*\}/.test(recordsJs))
 assert.ok(recordsWxml.indexOf('wx:for="{{typeOptions}}"') >= 0)

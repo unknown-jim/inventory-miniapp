@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "商品",
+  "usingComponents": {
+    "page-loading": "/components/page-loading/index"
+  }
+}

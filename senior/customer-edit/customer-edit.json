@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "编辑客户",
+  "usingComponents": {
+    "confirm-dialog": "/components/confirm-dialog/index"
+  }
+}

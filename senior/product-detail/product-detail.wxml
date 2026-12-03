@@ -1,0 +1,52 @@
+<view class="page senior-page">
+  <page-loading wx:if="{{pageLoading}}" />
+  <view wx:elif="{{loadErrorText}}" class="card empty js-load-error">
+    <view class="empty-title js-load-error-title">{{loadErrorTitle}}</view>
+    <view class="muted js-load-error-text">{{loadErrorText}}</view>
+    <view wx:if="{{loadErrorRetry}}" class="empty-actions">
+      <button class="btn-primary js-load-error-retry" bindtap="reload">重试</button>
+    </view>
+  </view>
+  <block wx:else>
+    <view class="senior-title js-detail-name">{{name}}</view>
+    <view wx:if="{{metaText}}" class="muted js-detail-meta">{{metaText}}</view>
+    <view class="card product-head">
+      <button wx:if="{{image && !imageFailed}}" class="product-photo" bindtap="previewThumb" aria-label="查看商品图片">
+        <image src="{{image}}" mode="aspectFill" data-image="{{image}}" binderror="onThumbError" />
+      </button>
+      <view wx:else class="product-photo" aria-label="暂无商品图片">{{thumbText}}</view>
+      <view class="price-block"><view class="muted">起价</view><view class="starting-price">¥{{startingPrice}}</view></view>
+    </view>
+    <view class="card inventory-hero"><view>商品总库存</view><view class="stock-number">{{totalStock}} 件</view></view>
+    <view wx:for="{{lowRows}}" wx:key="key" class="card warning-row">
+      <text>{{item.specText || '商品库存'}}</text>
+      <text class="warning-stock">剩 {{item.stock}} 件 / 预警 {{item.alertQty}} 件</text>
+    </view>
+    <view class="product-tools">
+      <button class="btn-ghost js-detail-stock-take" bindtap="goStockTake">盘点</button>
+      <button class="btn-ghost" bindtap="goAdjust">库存操作</button>
+      <button class="btn-ghost js-detail-reprice" bindtap="goPrice">商品调价</button>
+      <button class="btn-ghost js-detail-records" bindtap="goProductRecords">查商品流水</button>
+    </view>
+    <view class="product-actions">
+      <button class="btn-primary js-detail-sale" bindtap="goSale">卖货开单</button>
+      <button class="btn-ghost js-detail-purchase" bindtap="goPurchase">进货入库</button>
+    </view>
+    <view wx:if="{{hasSpecs}}" class="senior-section">规格操作</view>
+    <view wx:if="{{hasSpecs}}" class="card senior-menu">
+      <button class="js-detail-process" wx:if="{{canProcess}}" bindtap="goProcess">提前加工 <text>›</text></button>
+      <button wx:if="{{hasSpecs}}" bindtap="goConvert">成品换规格 <text>›</text></button>
+    </view>
+    <view class="senior-section">库存明细</view>
+    <view class="card inventory-lines">
+      <view class="stock-cell js-detail-cell" wx:for="{{stockRows}}" wx:key="id">
+        <text class="js-detail-cell-label">{{item.label}}</text><text class="js-detail-cell-qty">{{item.qtyText}}</text>
+      </view>
+    </view>
+    <view class="senior-section">商品资料</view>
+    <view class="card senior-menu">
+      <view class="default-price">默认售价 <text class="js-detail-price">¥{{priceText}}</text></view>
+      <button class="js-detail-edit" bindtap="goEditProduct">编辑商品资料 <text>›</text></button>
+    </view>
+  </block>
+</view>

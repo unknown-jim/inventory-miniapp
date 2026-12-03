@@ -153,9 +153,9 @@
            toast/销售完成·超收预收 10:204 走同一个词「多收 ¥X 记预收」。 -->
       <view wx:if="{{payFeedback}}" class="feedback {{payFeedbackOk ? 'ok' : ''}} js-pay-feedback">{{payFeedback}}</view>
       <!-- 稿 warn 13:450;4:1086 逐字，默认态与禁用态都出 -->
-      <view class="sheet-warn">收款可以超过欠款：多出部分记为预收，下次开单自动抵扣</view>
+      <view class="sheet-warn">多收的部分记入客户预收，下次开单时可选择抵扣。</view>
       <button
-        class="btn-primary sheet-cta js-pay-submit"
+        class="btn-primary sheet-cta amount-action js-pay-submit"
         bindtap="submitPay"
         disabled="{{!payCanSubmit || paySubmitting}}"
       >{{payConfirmText}}</button>
@@ -188,7 +188,7 @@
       />
       <view class="sheet-warn">已有期初记录的客户也能补记：各记一笔，不覆盖原来那条。</view>
       <button
-        class="btn-primary sheet-cta js-opening-submit"
+        class="btn-primary sheet-cta amount-action js-opening-submit"
         bindtap="submitOpening"
         disabled="{{!openingCanSubmit || openingSubmitting}}"
       >确认记账</button>

@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "流水",
+  "usingComponents": {
+    "ledger-error": "/senior/components/ledger-error/index",
+    "record-sheet": "/components/record-sheet/index",
+    "page-loading": "/components/page-loading/index"
+  }
+}

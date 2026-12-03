@@ -1,0 +1,14 @@
+<view class="error-screen">
+  <scroll-view class="error-body" scroll-y>
+    <view class="error-title">账本没有读出来</view>
+    <view wx:if="{{shopName}}" class="shop-name">{{shopName}}</view>
+    <view class="error-card" aria-live="polite">
+      <view class="error-reason">{{title || '暂时无法读取'}}</view>
+      <view class="error-detail">{{detail}}</view>
+    </view>
+  </scroll-view>
+  <view class="error-actions">
+    <button wx:if="{{retryable}}" class="primary js-retry" bindtap="retry">重试</button>
+    <button class="home" bindtap="home">回工作台</button>
+  </view>
+</view>

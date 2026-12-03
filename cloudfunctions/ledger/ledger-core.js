@@ -2,6 +2,7 @@ const apply = require('./ledger-apply')
 const inventory = require('./inventory')
 const records = require('./ledger-records')
 const migrate = require('./ledger-migrate')
+const submissions = require('./submissions')
 
 const NOT_MEMBER = '不是该店成员'
 const ONLY_OWNER_LEDGER = '只有店主能清空、恢复或重灌账本'
@@ -36,6 +37,7 @@ function publicListsOf(shopId, doc, opts) {
   opts = opts || {}
   const source = doc || apply.emptyLedger()
   const lists = apply.listsOf(withBookId(source, shopId))
+  lists.bookGeneration = Number(source.lastRestoredClearAt || 0)
   lists.hasClearedBackup = apply.hasClearedBackup(source)
   lists.archivedClearCount = ((source && source.clearSnapshots) || []).length
   // 最近一份清空快照的元信息。「恢复清空前数据」的弹窗要说清恢复的是哪一天、
@@ -589,18 +591,31 @@ async function purgeDeletedShopRecords(db, shopId, payload) {
   if (ledger) {
     throw new Error('店铺 ' + shopId + ' 的账本还在，不能清它的流水：先确认这家店确实已经删干净了')
   }
-  const got = await records.purgeByShop(db.recordsCtx(), shopId, {
+  const got = await purgeShopData(db, shopId, {
     maxRecords: payload.maxRecords,
     deadline: Date.now() + records.PURGE_BUDGET_MS
   })
   return Object.assign({ shopId: String(shopId) }, got)
 }
 
+async function purgeShopData(db, shopId, options) {
+  const result = await records.purgeByShop(db.recordsCtx(), shopId, options)
+  if (result.remaining) return result
+  const wanted = Math.floor(Number(options.maxRecords))
+  const limit = wanted > 0 ? Math.min(wanted, records.PURGE_MAX_RECORDS) : records.PURGE_MAX_RECORDS
+  const receipts = await records.purgeByShop(db.requestsCtx(), shopId, {
+    maxRecords: limit - result.removed, deadline: options.deadline
+  })
+  return Object.assign({}, receipts, { removed: result.removed + receipts.removed })
+}
+
 async function dispatchAction(input) {
   const db = input.db
   const openid = String((input && input.openid) || '')
   const action = String((input && input.action) || '')
-  const payload = (input && input.payload) || {}
+  const payload = Object.assign({}, (input && input.payload) || {})
+  const submission = payload.submission
+  delete payload.submission
   const now = input.now || Date.now()
   const nextId = input.makeId || function () {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 8)
@@ -912,7 +927,7 @@ async function dispatchAction(input) {
     // deleted: true —— 报错只会让店主以为没删成，再点一次还报「不是该店成员」。
     let purge = null
     try {
-      purge = await records.purgeByShop(db.recordsCtx(), shopId, {
+      purge = await purgeShopData(db, shopId, {
         deadline: startedAt + records.PURGE_BUDGET_MS
       })
     } catch (error) {
@@ -961,6 +976,7 @@ async function dispatchAction(input) {
     const dayStart = isValidDayStart(payload.dayStart, now) ? Number(payload.dayStart) : null
     const recentLimit = payload.recentLimit
     const lists = publicListsOf(shopId, ledger, { dayStart: dayStart, recentLimit: recentLimit })
+    if (apiVersion >= 3) lists.inventoryExtensions = await db.inventoryExtensionsEnabled(shopId)
     if (!lists.recordsPendingMigration) {
       await attachRecent(db, shopId, lists, dayStart, recentLimit)
     }
@@ -1154,6 +1170,15 @@ async function dispatchAction(input) {
     }
     assertRecordsReady(current)
     current = withBookId(current, shopId)
+    let receipt = null
+    if (submission && submissions.protectedAction(action)) {
+      receipt = submissions.receiptFor(action, payload, submission, shopId, current, openid)
+      const earlier = await tx.getReceipt(receipt.id)
+      if (earlier) {
+        if (earlier.signature !== receipt.signature) throw new Error('本次提交内容已改变，请重新核对')
+        return { lists: current, result: earlier.result }
+      }
+    }
     const adopted = adoptLegacyBackup(current, nextId, now)
     if (adopted.snapshot) {
       await tx.putClearSnapshot(adopted.snapshot.id, clearDoc(shopId, adopted.snapshot))
@@ -1161,7 +1186,12 @@ async function dispatchAction(input) {
     current = adopted.ledger
     const store = records.recordStore(tx.recordsCtx(), current.bookId, shopId)
     // 两轮收敛：先按 payload 捞，再按捞到的记录捞它牵连的销售单 / 进货候选
-    const loaded = await apply.prepareMutation(store, action, payload)
+    const loaded = await apply.prepareMutation(store, action, payload, current)
+    if (submissions.isExtended(action, payload, loaded.byId[String(payload.id || '')])) {
+      if (!(apiVersion >= 3)) throw new Error('请更新小程序以操作此单据')
+      if (!await tx.inventoryExtensionsEnabled(shopId)) throw new Error('本店尚未开放这项库存操作')
+      if (!receipt) throw new Error('缺少提交标识，请重新核对')
+    }
     let mutationPayload = payload
     if (action === 'addSale') {
       mutationPayload = Object.assign({}, payload, operatorSnapshot(members, shopId, openid, payload, {
@@ -1202,6 +1232,11 @@ async function dispatchAction(input) {
       : records.recordStore(tx.recordsCtx(), applied.ledger.bookId, shopId)
     await records.applyWrites(writeStore, applied.recordWrites)
     await tx.putLedger(shopId, applied.ledger)
+    if (receipt) {
+      await tx.putReceipt(receipt.id, {
+        shopId: shopId, signature: receipt.signature, result: applied.result, createdAt: now
+      })
+    }
     return {
       lists: applied.ledger,
       result: applied.result

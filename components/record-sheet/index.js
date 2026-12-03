@@ -2,9 +2,7 @@ const store = require('../../utils/store')
 const util = require('../../utils/util')
 const inventory = require('../../utils/inventory')
 
-// 「选原销售单」翻几页就停：n5 说可退单通常个位数，但「最近 20 条流水」里可能
-// 一条可退的都没有（全退完了 / 全是进货收款）。一页拿不到就再翻，最多 3 页，
-// 免得一个空列表让人以为没单可退。不做搜索也是 n5 定的：滑动比搜索快。
+// 首屏最多读三页。大字版按返回的云端游标继续查更早的销售单。
 const ORDER_PAGES = 3
 const ORDER_LIMIT = 20
 // 下滑关闭的位移门槛（px）。grabber 才挂手势，不挂整张 sheet——picker 那几步
@@ -22,6 +20,7 @@ Component({
     styleIsolation: 'apply-shared'
   },
   properties: {
+    senior: Boolean,
     show: {
       type: Boolean,
       value: false,
@@ -38,6 +37,9 @@ Component({
     debtCount: 0,
     debtTotalText: '0.00',
     orders: [],
+    orderKeyword: '',
+    hasOlderOrders: false,
+    orderLoadError: false,
     products: [],
     productKeyword: '',
     // 商品 picker 的落点：'adjust' = 数量对不上（pages/adjust），
@@ -49,6 +51,7 @@ Component({
     noop() {},
 
     _onShowChange(show) {
+      this.orderToken = (this.orderToken || 0) + 1
       if (!show) return
       // 关的时候不重置：关闭有淡出，半路把内容换回 main 会闪一下。
       // 统一在「打开」这一侧重置，效果一样而且看不见。
@@ -69,6 +72,7 @@ Component({
 
     // 点遮罩 / 底部「取消」/ grabber 下滑，三条通道同效关闭（设计稿 UX注释/骨架 n-遮罩）
     onClose() {
+      this.orderToken = (this.orderToken || 0) + 1
       this.triggerEvent('close')
     },
 
@@ -92,7 +96,7 @@ Component({
     _go(url) {
       this.onClose()
       wx.navigateTo({
-        url: url,
+        url: require('../../utils/ui-navigation').destination(url, this.properties && this.properties.senior),
         fail: function (error) {
           util.showError(error)
         }
@@ -165,19 +169,49 @@ Component({
     // ---- 退货：先选原销售单，不开空白退货单（设计稿 n5）----
 
     async openOrderPicker() {
-      this.setData({ step: 'order', loading: true, orders: [] })
+      this.orderToken = (this.orderToken || 0) + 1
+      const token = this.orderToken
+      this.orderCursor = ''
+      this.orderRows = []
+      this.setData({ step: 'order', loading: true, orders: [], orderKeyword: '', hasOlderOrders: false, orderLoadError: false })
       if (!(await store.ready())) {
-        this.setData({ loading: false })
+        if (this.orderToken === token) this.setData({ loading: false, orderLoadError: true })
         return
       }
-      const token = (this.orderToken || 0) + 1
-      this.orderToken = token
-      const rows = []
-      let cursor = ''
+      if (token !== this.orderToken) return
+      this.orderShop = store.getShopId()
+      return this.readOrderPages(token, false)
+    },
+
+    visibleOrders() {
+      const text = this.data.orderKeyword.trim().toLowerCase()
+      return this.orderRows.filter(function (row) {
+        return !text || (row.customerText + ' ' + row.subText + ' ' + row.slipNo).toLowerCase().indexOf(text) >= 0
+      })
+    },
+
+    onOrderSearch(e) {
+      this.setData({ orderKeyword: e.detail.value })
+      this.setData({ orders: this.visibleOrders() })
+    },
+
+    loadOlderOrders() {
+      if (this.data.loading) return
+      if (this.orderShop !== store.getShopId() || !this.orderShop) return this.openOrderPicker()
+      if (!this.data.hasOlderOrders && !this.data.orderLoadError) return
+      return this.readOrderPages(this.orderToken, !!this.data.orderKeyword.trim())
+    },
+
+    async readOrderPages(token, searchOlder) {
+      this.setData({ loading: true, orderLoadError: false })
+      const searchText = this.data.orderKeyword
       try {
-        for (let page = 0; page < ORDER_PAGES; page++) {
-          const res = await store.listRecords({ type: 'out', cursor: cursor, limit: ORDER_LIMIT })
+        for (let page = 0; page < ORDER_PAGES || searchOlder; page++) {
+          const res = await store.listRecords({ type: 'out', cursor: this.orderCursor, limit: ORDER_LIMIT })
           if (token !== this.orderToken) return
+          if (this.orderShop !== store.getShopId()) return this.openOrderPicker()
+          if (res.hasMore && (!res.cursor || res.cursor === this.orderCursor)) throw new Error('未能读取较早的销售单，请重试')
+          const visibleBefore = this.visibleOrders().length
           res.records.forEach(function (record) {
             const lines = inventory.recordLines(record)
             const remain = inventory.round2(lines.reduce(function (sum, line) {
@@ -189,30 +223,32 @@ Component({
             const returned = lines.some(function (line) {
               return inventory.toNumber(line.returnedQty) > 0
             })
-            rows.push({
+            this.orderRows.push({
               id: record.id,
               customerText: view.customerName || record.customerName || '散客',
               // 单号走 util.formatDocNo（CK<年月日>-<id 末四位>）——record.id 是不透明
               // 存储 id，直接印出来店主认不出。稿上样张写的是 S20260825-014，那个
               // 编号体系代码里不存在，这里用全站在用的 docNo（送货单印的也是它）。
-              subText: view.timeText + ' · 销售单 ' + util.formatDocNo(record),
+              subText: view.timeText + ' · 销售单 ' + util.formatDocNo(record, this.properties && this.properties.senior ? 'S' : 'CK'),
+              slipNo: util.formatDocNo(record),
               returnText: view.productName + ' · ' + (returned ? '可退 ' + remain + ' 件' : '未退过'),
               amountText: view.amountText
             })
-          })
-          // 本页为空时服务端回 ''，直接赋值会把游标冲回开头、从第一页重来
-          cursor = res.cursor || cursor
-          if (!res.hasMore) break
+          }, this)
+          this.orderCursor = res.cursor || ''
+          const visible = this.visibleOrders()
+          this.setData({ orders: visible, hasOlderOrders: !!res.hasMore })
+          if (!res.hasMore || (searchOlder && (visible.length > visibleBefore || searchText !== this.data.orderKeyword))) break
         }
       } catch (error) {
         if (token === this.orderToken) {
-          this.setData({ loading: false })
+          this.setData({ loading: false, orderLoadError: true })
           util.showError(error)
         }
         return
       }
       if (token !== this.orderToken) return
-      this.setData({ loading: false, orders: rows })
+      this.setData({ loading: false })
     },
 
     onPickOrder(e) {

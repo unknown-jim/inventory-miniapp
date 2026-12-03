@@ -693,6 +693,33 @@ function updateProduct(existing, input, now) {
 }
 
 function applyPurchase(products, records, payload, now, id, skus) {
+  const itemized = Array.isArray(payload.items)
+  const items = itemized ? payload.items : [payload]
+  if (!items.length) throw new Error('请添加进货商品')
+  let nextProducts = products
+  let nextSkus = skus || []
+  const ids = new Set()
+  const lines = items.map(function (item, index) {
+    const lineId = String((item && item.lineId) || (items.length === 1 ? id : id + '-' + (index + 1)))
+    if (ids.has(lineId)) throw new Error('进货明细重复')
+    ids.add(lineId)
+    const applied = receivePurchaseLine(nextProducts, nextSkus, item, now, lineId, itemized)
+    nextProducts = applied.products
+    nextSkus = applied.skus
+    return applied.line
+  })
+  const record = {
+    id: id, type: 'in', amount: sumBy(lines, 'amount'), profit: 0,
+    remark: String(payload.remark || '').trim(), createdAt: now, lines: lines
+  }
+  if (itemized) record.purchaseKind = 'items'
+  return { products: nextProducts, skus: nextSkus, records: [record].concat(records), record: record }
+}
+
+function receivePurchaseLine(products, skus, payload, now, id, itemized) {
+  if (!payload || payload.unitPrice == null || !Number.isFinite(Number(payload.unitPrice)) || payload.unitPrice === '') {
+    throw new Error('请填写有效进价')
+  }
   const qty = round2(payload.qty)
   const unitPrice = round2(payload.unitPrice)
   if (qty <= 0) {
@@ -725,22 +752,25 @@ function applyPurchase(products, records, payload, now, id, skus) {
     amount: round2(qty * unitPrice),
     profit: 0
   }
-  const record = {
-    id: id,
-    type: 'in',
-    amount: line.amount,
-    profit: 0,
-    remark: String(payload.remark || '').trim(),
-    createdAt: now,
-    lines: [line]
+  if (itemized) {
+    const target = payload.target
+    if (target && ['blank', 'sku', 'product'].indexOf(target) < 0) throw new Error('请选择入库位置')
+    if (target === 'product' && productHasSpecs(product)) throw new Error('请选择入库位置')
+    if (target === 'blank' && !isBlankProcess(product)) throw new Error('此商品没有待加工库存')
+    if (target === 'sku' && (!productHasSpecs(product) || !payload.skuId)) throw new Error('请选择成品规格')
+    if (!productHasSpecs(product) && payload.skuId) throw new Error('规格不存在')
   }
 
-  if (isBlankProcess(product)) {
-    const blank = findBlankSku(skuList, product.id)
+  const blank = isBlankProcess(product) ? findBlankSku(skuList, product.id) : null
+  if (isBlankProcess(product) && (!itemized || payload.target === 'blank' || !payload.skuId ||
+    (payload.target !== 'sku' && blank && payload.skuId === blank.id))) {
     if (!blank) {
       throw new Error('待加工库存不存在')
     }
+    if (itemized && payload.skuId && payload.skuId !== blank.id) throw new Error('待加工库存不匹配')
     const sku = Object.assign({}, blank)
+    line.beforeStock = sku.stock
+    line.beforeCost = sku.costPrice
     sku.stock = round2(sku.stock + qty)
     sku.costPrice = unitPrice
     sku.updatedAt = now
@@ -765,6 +795,9 @@ function applyPurchase(products, records, payload, now, id, skus) {
       throw new Error('规格不存在')
     }
     const sku = Object.assign({}, skuList[skuIndex])
+    if (sku.isBlank && payload.target === 'sku') throw new Error('请选择成品规格')
+    line.beforeStock = sku.stock
+    line.beforeCost = sku.costPrice
     sku.stock = round2(sku.stock + qty)
     sku.costPrice = unitPrice
     sku.updatedAt = now
@@ -777,6 +810,8 @@ function applyPurchase(products, records, payload, now, id, skus) {
     line.sku = product.sku
     line.costPrice = unitPrice
   } else {
+    line.beforeStock = product.stock
+    line.beforeCost = product.costPrice
     product.stock = round2(product.stock + qty)
     product.costPrice = unitPrice
     product.updatedAt = now
@@ -788,8 +823,7 @@ function applyPurchase(products, records, payload, now, id, skus) {
   return {
     products: nextProducts,
     skus: skuList,
-    records: [record].concat(records),
-    record: record
+    line: line
   }
 }
 
@@ -2019,7 +2053,15 @@ function applySaleOrder(products, records, payload, now, orderId, nextId, skus, 
   }
 }
 
+function applyProcess(products, records, payload, now, id, skus) {
+  return transferStock(products, records, payload, now, id, skus, true)
+}
+
 function applyConvert(products, records, payload, now, id, skus) {
+  return transferStock(products, records, payload, now, id, skus, false)
+}
+
+function transferStock(products, records, payload, now, id, skus, processing) {
   const qty = round2(payload.qty)
   if (qty <= 0) {
     throw new Error('改规格数量必须大于 0')
@@ -2037,7 +2079,7 @@ function applyConvert(products, records, payload, now, id, skus) {
   }
 
   const skuList = (skus || []).slice()
-  const from = skuList.find(function (item) {
+  const from = processing ? findBlankSku(skuList, product.id) : skuList.find(function (item) {
     return item.id === payload.fromSkuId
   })
   const to = skuList.find(function (item) {
@@ -2046,7 +2088,10 @@ function applyConvert(products, records, payload, now, id, skus) {
   if (!from || !to || from.productId !== product.id || to.productId !== product.id) {
     throw new Error('规格不存在')
   }
-  if (from.isBlank || to.isBlank) {
+  if (processing && (!isBlankProcess(product) || !from.isBlank || to.isBlank)) {
+    throw new Error('请选择待加工商品及其成品规格')
+  }
+  if (!processing && (from.isBlank || to.isBlank)) {
     throw new Error('待加工库存不能改规格，请在销售时选规格')
   }
   if (from.id === to.id) {
@@ -2080,6 +2125,9 @@ function applyConvert(products, records, payload, now, id, skus) {
       color: to.color,
       size: to.size,
       fromSkuId: from.id,
+      fromBeforeStock: from.stock,
+      beforeStock: to.stock,
+      beforeCost: to.costPrice,
       fromColor: from.color,
       fromSize: from.size,
       toSkuId: to.id,
@@ -2090,6 +2138,7 @@ function applyConvert(products, records, payload, now, id, skus) {
       profit: 0
     }]
   }
+  if (processing) record.convertKind = 'process'
 
   return {
     products: nextProducts,
@@ -2611,19 +2660,189 @@ function adjustStock(products, skus, line, delta, now) {
   }
 }
 
-function latestPurchase(records, productId, skuId) {
-  const skuKey = skuId || ''
-  return records.filter(function (item) {
-    if (item.type !== 'in') return false
-    const line = firstLine(item)
-    return line.productId === productId && (line.skuId || '') === skuKey
-  }).sort(function (a, b) {
-    return toNumber(b.createdAt) - toNumber(a.createdAt)
-  })[0] || null
+function compareRecordTime(a, b) {
+  return toNumber(a.createdAt) - toNumber(b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+}
+
+function hasCostSnapshot(record) {
+  return (record.type === 'in' || record.type === 'convert') && firstLine(record).beforeStock != null
+}
+
+// 旧单没有成本快照。碰到后续有新式快照的商品，按实记数量倒推原单入库前的存量，
+// 成本取当时最近一笔进货；没有更早进货时保留旧版「沿用本单进价」的口径。
+function stockHistoryOrigin(existing, products, skus, records) {
+  if (existing.type !== 'in' || hasCostSnapshot(existing)) return existing
+  const line = firstLine(existing)
+  const later = records.filter(function (record) { return compareRecordTime(record, existing) > 0 })
+  if (!later.some(function (record) {
+    return hasCostSnapshot(record) && recordLines(record).some(function (row) { return row.productId === line.productId })
+  })) return existing
+  const cell = line.skuId ? (skus || []).find(function (sku) { return sku.id === line.skuId })
+    : products.find(function (product) { return product.id === line.productId })
+  if (!cell) return existing
+  let delta = line.qty
+  later.forEach(function (record) {
+    recordLines(record).forEach(function (row) {
+      if (row.productId !== line.productId) return
+      if (record.type === 'convert') {
+        if (row.fromSkuId === line.skuId) delta -= row.qty
+        if (row.toSkuId === line.skuId) delta += row.qty
+      } else if (record.type === 'out' && row.allocations && row.allocations.length) {
+        row.allocations.forEach(function (part) { if (part.skuId === line.skuId) delta -= part.qty })
+      } else if ((row.skuId || '') === (line.skuId || '')) {
+        if (record.type === 'out' || record.type === 'adjust_out') delta -= row.qty
+        else if (record.type === 'in' || record.type === 'return' || record.type === 'adjust_in') delta += row.qty
+      }
+    })
+  })
+  const earlier = records.filter(function (record) { return compareRecordTime(record, existing) < 0 })
+  const previous = latestPurchaseLine(earlier, line.productId, line.skuId)
+  return Object.assign({}, existing, { lines: [Object.assign({}, line, {
+    beforeStock: round2(cell.stock - delta), beforeCost: previous ? previous.unitPrice : line.unitPrice
+  })] })
+}
+
+// 改动一笔进货或转格时，从它写入前的格子快照开始，同步重放原账与更正后的账。
+// 销售按已记下的扣货分配走，退货按成交成本回格，已记销售的成本和毛利不参与重写。
+function reviseStockHistory(products, skus, records, existing, replacement, now) {
+  const cells = new Map()
+  const changes = new Map()
+  const touchedProducts = new Set()
+  function cellKey(productId, skuId) { return JSON.stringify([productId, skuId || '']) }
+  function getCell(productId, skuId) { return cells.get(cellKey(productId, skuId)) }
+  function observe(productId, skuId, stock, cost, introduce) {
+    let cell = getCell(productId, skuId)
+    if (!cell && !introduce) return null
+    if (!cell) {
+      const baseline = { stock: toNumber(stock), cost: toNumber(cost) }
+      cell = { productId: productId, skuId: skuId, original: Object.assign({}, baseline), revised: Object.assign({}, baseline) }
+      cells.set(cellKey(productId, skuId), cell)
+    } else {
+      // 商品编辑可直接改格子的存量或进价。这次直接设置是独立操作，要在两份账上保留。
+      if (stock != null && cell.original.stock !== stock) {
+        cell.revised.stock = checkedStock(cell.revised.stock + stock - cell.original.stock)
+        cell.original.stock = stock
+      }
+      if (cost != null && cell.original.cost !== cost) cell.revised.cost = cell.original.cost = cost
+    }
+    return cell
+  }
+  function checkedStock(value) {
+    const stock = round2(value)
+    if (stock < 0) throw new Error('库存不足，请先核对后续出入库')
+    return stock
+  }
+  function move(position, qty, unitCost) {
+    const stock = checkedStock(position.stock + qty)
+    if (qty > 0 && unitCost != null && stock > 0) {
+      position.cost = round2((position.stock * position.cost + qty * unitCost) / stock)
+    }
+    position.stock = stock
+  }
+  function moveBoth(cell, qty, unitCost) {
+    if (!cell) return
+    move(cell.original, qty, unitCost)
+    move(cell.revised, qty, unitCost)
+  }
+  function replay(record, revised, first) {
+    const adjusted = []
+    let changed = false
+    recordLines(record).forEach(function (line, i) {
+      const patch = revised && recordLines(revised)[i]
+      const pid = line.productId
+      let updated = patch
+      if (record.type === 'in') {
+        const cell = observe(pid, line.skuId, line.beforeStock, line.beforeCost, first)
+        if (cell) {
+          if (first && !patch && existing.purchaseKind !== 'items' && !latestPurchaseLine(records, pid, line.skuId)) {
+            // 老单最后一笔进货撤销后仍保留最近进价，沿用标准版原有口径。
+            cell.revised.cost = line.unitPrice
+          }
+          if (patch) {
+            updated = Object.assign({}, patch, { beforeStock: cell.revised.stock, beforeCost: cell.revised.cost })
+            move(cell.revised, patch.qty)
+            cell.revised.cost = patch.unitPrice
+          }
+          move(cell.original, line.qty)
+          cell.original.cost = line.unitPrice
+        }
+      } else if (record.type === 'convert') {
+        const source = observe(pid, line.fromSkuId, line.fromBeforeStock, line.costPrice, first)
+        const target = observe(pid, line.toSkuId, line.beforeStock, line.beforeCost, first || !!source)
+        if (source || target) {
+          const revisedCost = source ? source.revised.cost : line.costPrice
+          if (patch) {
+            updated = Object.assign({}, patch, { costPrice: revisedCost })
+            if (target) Object.assign(updated, { beforeStock: target.revised.stock, beforeCost: target.revised.cost })
+            if (source) updated.fromBeforeStock = source.revised.stock
+          }
+          if (source) {
+            move(source.original, -line.qty)
+            if (patch) move(source.revised, -patch.qty)
+          }
+          if (target) {
+            move(target.original, line.qty, line.costPrice)
+            if (patch) move(target.revised, patch.qty, revisedCost)
+          }
+        }
+      } else if (record.type === 'out' && line.allocations && line.allocations.length) {
+        line.allocations.forEach(function (allocation) { moveBoth(getCell(pid, allocation.skuId), -allocation.qty) })
+      } else {
+        const cell = getCell(pid, line.skuId)
+        if (record.type === 'return') moveBoth(cell, line.qty, line.skuId ? line.costPrice : null)
+        if (record.type === 'adjust_in') moveBoth(cell, line.qty)
+        if (record.type === 'out' || record.type === 'adjust_out') moveBoth(cell, -line.qty)
+      }
+      if (updated) adjusted.push(updated)
+      if (updated !== patch && updated && Object.keys(updated).some(function (key) { return updated[key] !== patch[key] })) changed = true
+    })
+    if (revised && changed) changes.set(record.id, Object.assign({}, revised, { lines: adjusted }))
+  }
+  replay(existing, replacement, true)
+  records.filter(function (record) { return compareRecordTime(record, existing) > 0 })
+    .sort(compareRecordTime).forEach(function (record) { replay(record, record, false) })
+  function updateCell(item, cell) {
+    if (!cell) return item
+    observe(cell.productId, cell.skuId, item.stock, item.costPrice, false)
+    if (cell.revised.stock < 0) throw new Error('库存不足，请先核对后续出入库')
+    touchedProducts.add(cell.productId)
+    return Object.assign({}, item, { stock: cell.revised.stock, costPrice: cell.revised.cost, updatedAt: now })
+  }
+  cells.forEach(function (cell) {
+    const owner = products.find(function (item) { return item.id === cell.productId })
+    if (!owner && replacement) throw new Error('商品已删除，不能改库存')
+    if (owner && cell.skuId && !(skus || []).some(function (item) { return item.id === cell.skuId })) {
+      throw new Error('规格不存在')
+    }
+  })
+  const nextSkus = (skus || []).map(function (sku) { return updateCell(sku, getCell(sku.productId, sku.id)) })
+  const nextProducts = products.map(function (product) {
+    if (!productHasSpecs(product)) return updateCell(product, getCell(product.id, ''))
+    if (!touchedProducts.has(product.id)) return product
+    const next = Object.assign({}, product, { stock: productStockFromSkus(nextSkus, product.id), updatedAt: now })
+    const blank = findBlankSku(nextSkus, product.id)
+    if (blank && getCell(product.id, blank.id)) next.costPrice = blank.costPrice
+    return next
+  })
+  return {
+    products: nextProducts, skus: nextSkus,
+    records: records.map(function (record) { return changes.get(record.id) || record })
+  }
+}
+
+function latestPurchaseLine(records, productId, skuId) {
+  const candidates = records.filter(function (record) { return record.type === 'in' }).sort(compareRecordTime)
+  for (let i = candidates.length - 1; i >= 0; i--) {
+    const lines = recordLines(candidates[i])
+    for (let n = lines.length - 1; n >= 0; n--) {
+      if (lines[n].productId === productId && (lines[n].skuId || '') === (skuId || '')) return lines[n]
+    }
+  }
+  return null
 }
 
 function applyLatestPurchaseCost(products, skus, records, productId, skuId, now) {
-  const latest = latestPurchase(records, productId, skuId)
+  const latest = latestPurchaseLine(records, productId, skuId)
   if (!latest) {
     return { products: products, skus: skus || [] }
   }
@@ -2635,12 +2854,13 @@ function applyLatestPurchaseCost(products, skus, records, productId, skuId, now)
   }
   const product = Object.assign({}, products[index])
   const skuList = (skus || []).slice()
-  const latestPrice = firstLine(latest).unitPrice
+  const latestPrice = latest.unitPrice
   if (skuId) {
     const skuIndex = skuList.findIndex(function (item) {
       return item.id === skuId
     })
     if (skuIndex >= 0) {
+      if (skuList[skuIndex].isBlank) product.costPrice = latestPrice
       skuList[skuIndex] = Object.assign({}, skuList[skuIndex], {
         costPrice: latestPrice,
         updatedAt: now
@@ -2730,6 +2950,7 @@ function updateRecord(products, records, payload, now, skus, ctx) {
   }
 
   const existing = records[index]
+  const origin = stockHistoryOrigin(existing, products, skus, records)
   const existingLines = recordLines(existing)
 
   let next = Object.assign({}, existing)
@@ -2769,27 +2990,32 @@ function updateRecord(products, records, payload, now, skus, ctx) {
     next.amount = amount
     next.remark = String(payload.remark || '').trim()
   } else if (existing.type === 'in') {
-    const line = Object.assign({}, firstLine(existing))
-    const qty = round2(payload.qty)
-    const unitPrice = round2(payload.unitPrice)
-    if (qty <= 0) {
-      throw new Error('进货数量必须大于 0')
+    const updates = collectLineUpdates(existing, payload, '请逐行填写数量和进价')
+    if (payload.items && new Set(payload.items.map(function (item) { return item.lineId || item.id })).size !== payload.items.length) {
+      throw new Error('进货明细重复')
     }
-    if (unitPrice < 0) {
-      throw new Error('进价不能为负数')
-    }
-    const adjusted = adjustStock(nextProducts, nextSkus, line, round2(qty - line.qty), now)
-    nextProducts = adjusted.products
-    nextSkus = adjusted.skus
-    line.qty = qty
-    line.unitPrice = unitPrice
-    line.costPrice = unitPrice
-    line.amount = round2(qty * unitPrice)
-    line.profit = 0
-    next.lines = [line]
-    next.amount = line.amount
-    next.profit = 0
+    next.lines = existingLines.map(function (line) {
+      const patch = updates[String(line.lineId || '')]
+      if (!patch) return line
+      const qty = round2(patch.qty)
+      const unitPrice = round2(patch.unitPrice)
+      if (qty <= 0) throw new Error('进货数量必须大于 0')
+      if (patch.unitPrice == null || !Number.isFinite(Number(patch.unitPrice)) || patch.unitPrice === '' || unitPrice < 0) {
+        throw new Error('请填写有效进价，进价不能为负数')
+      }
+      if (patch.productId && patch.productId !== line.productId || patch.skuId && patch.skuId !== line.skuId) {
+        throw new Error('修改进货可调整数量和进价，更换商品或规格请重新记账')
+      }
+      return Object.assign({}, line, { qty: qty, unitPrice: unitPrice, costPrice: unitPrice, amount: round2(qty * unitPrice) })
+    })
+    next.amount = sumBy(next.lines, 'amount')
     next.remark = String(payload.remark || '').trim()
+    if (!hasCostSnapshot(origin)) {
+      const line = firstLine(existing)
+      const adjusted = adjustStock(nextProducts, nextSkus, line, round2(next.lines[0].qty - line.qty), now)
+      nextProducts = adjusted.products
+      nextSkus = adjusted.skus
+    }
   } else if (existing.type === 'out') {
     const updates = collectLineUpdates(existing, payload, '请逐行填写数量和售价')
     const customerId = String(payload.customerId || '')
@@ -2928,16 +3154,13 @@ function updateRecord(products, records, payload, now, skus, ctx) {
     if (qty <= 0) {
       throw new Error('改规格数量必须大于 0')
     }
-    const product = nextProducts.find(function (item) {
-      return item.id === line.productId
-    })
-    nextSkus = nextSkus.slice()
-    addSkuStock(nextSkus, line.toSkuId, -line.qty, now, null, product)
-    addSkuStock(nextSkus, line.fromSkuId, line.qty, now, line.costPrice, product)
-    addSkuStock(nextSkus, line.fromSkuId, -qty, now, null, product)
-    addSkuStock(nextSkus, line.toSkuId, qty, now, line.costPrice, product)
-    if (product) {
-      nextProducts = syncProductStock(nextProducts, nextSkus, product.id, now)
+    if (!hasCostSnapshot(existing)) {
+      const product = nextProducts.find(function (item) { return item.id === line.productId })
+      nextSkus = nextSkus.slice()
+      const delta = round2(qty - line.qty)
+      addSkuStock(nextSkus, line.fromSkuId, -delta, now, delta < 0 ? line.costPrice : null, product)
+      addSkuStock(nextSkus, line.toSkuId, delta, now, delta > 0 ? line.costPrice : null, product)
+      if (product) nextProducts = syncProductStock(nextProducts, nextSkus, product.id, now)
     }
     line.qty = qty
     next.lines = [line]
@@ -3031,7 +3254,13 @@ function updateRecord(products, records, payload, now, skus, ctx) {
     }
   }
 
-  if (existing.type === 'in') {
+  if (hasCostSnapshot(origin)) {
+    const revised = reviseStockHistory(products, skus, nextRecords, origin, next, now)
+    nextProducts = revised.products
+    nextSkus = revised.skus
+    nextRecords = revised.records
+    next = nextRecords.find(function (record) { return record.id === existing.id })
+  } else if (existing.type === 'in') {
     const line = firstLine(next)
     const costed = applyLatestPurchaseCost(nextProducts, nextSkus, nextRecords, line.productId, line.skuId, now)
     nextProducts = costed.products
@@ -3113,7 +3342,9 @@ function deleteRecord(products, records, id, now, skus, ctx) {
     }
   }
 
-  const restored = restoreRecordStock(products, skus || [], existing, now)
+  const origin = stockHistoryOrigin(existing, products, skus, records)
+  const restored = hasCostSnapshot(origin) ? { products: products, skus: skus || [] }
+    : restoreRecordStock(products, skus || [], existing, now)
   let nextProducts = restored.products
   let nextSkus = restored.skus
 
@@ -3138,7 +3369,12 @@ function deleteRecord(products, records, id, now, skus, ctx) {
     }
   }
 
-  if (existing.type === 'in') {
+  if (hasCostSnapshot(origin)) {
+    const revised = reviseStockHistory(products, skus, nextRecords, origin, null, now)
+    nextProducts = revised.products
+    nextSkus = revised.skus
+    nextRecords = revised.records
+  } else if (existing.type === 'in') {
     const line = firstLine(existing)
     const costed = applyLatestPurchaseCost(nextProducts, nextSkus, nextRecords, line.productId, line.skuId, now)
     nextProducts = costed.products
@@ -3515,6 +3751,7 @@ module.exports = {
   returnableQty: returnableQty,
   settledAmount: settledAmount,
   creditedAmount: creditedAmount,
+  returnCashRefund: returnCashRefund,
   returnedAmountOfSale: returnedAmountOfSale,
   recomputeSaleReturns: recomputeSaleReturns,
   repairReturnSplits: repairReturnSplits,
@@ -3559,6 +3796,7 @@ module.exports = {
   applyPurchase: applyPurchase,
   applySaleOrder: applySaleOrder,
   applyConvert: applyConvert,
+  applyProcess: applyProcess,
   applyAdjust: applyAdjust,
   applyReturn: applyReturn,
   applyReturnOrder: applyReturnOrder,

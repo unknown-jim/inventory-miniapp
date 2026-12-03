@@ -422,6 +422,10 @@
   border-radius: 24rpx 24rpx 0 0;
 }
 
+.paid-sheet {
+  overflow-y: auto;
+}
+
 .sheet-head {
   display: flex;
   justify-content: space-between;

@@ -1,0 +1,136 @@
+
+<view class="page senior-page">
+  <page-loading wx:if="{{pageLoading}}" />
+  <view wx:elif="{{notFound}}" class="card empty js-detail-notfound">
+    <view class="empty-title">打不开这个客户</view>
+    <view class="muted">这个客户不在账本里，可能已经被删掉了。</view>
+    <view class="empty-actions">
+      <button class="btn-primary js-detail-back" bindtap="goBack">返回</button>
+    </view>
+  </view>
+  <ledger-error wx:elif="{{loadErrorText}}" detail="{{loadErrorText}}"
+    retryable="{{loadErrorRetry}}" bind:retry="retryLoad" />
+  <block wx:else>
+    <view class="senior-title">{{name}}</view>
+    <view class="card account-card js-detail-card">
+      <view>{{cardLabel}}</view>
+      <view class="account-balance {{cardAmountClass}} js-detail-amount">¥{{cardAmountText}}</view>
+      <view wx:if="{{cardHint}}" class="js-detail-hint">{{cardHint}}</view>
+    </view>
+    <button class="btn-primary js-pay-open" bindtap="openPay">{{hasDebt ? '收客户的钱' : '收预付款'}}</button>
+    <view class="card senior-menu">
+      <button class="js-detail-sale" bindtap="goSale">给这位客户开单 <text>›</text></button>
+      <button class="js-opening" bindtap="openOpening">记期初欠款 <text>›</text></button>
+    </view>
+    <button class="senior-disclosure" bindtap="toggleHistory">往来记录 <text>{{historyOpen ? '收起' : '查看 ›'}}</text></button>
+    <block wx:if="{{historyOpen}}">
+<view wx:if="{{ledger.length}}" class="card list-card">
+      <view aria-role="button" class="lrow js-ledger-item"
+        wx:for="{{ledger}}"
+        wx:key="id"
+        data-id="{{item.id}}"
+        bindtap="goRecord"
+      >
+        <text class="tag {{item.tagClass}} lrow-tag">{{item.typeText}}</text>
+        <view class="lrow-col">
+          <view class="lrow-title">{{item.productName}}</view>
+          <view class="lrow-sub">{{item.subText}}</view>
+        </view>
+        <view class="lrow-amount">{{item.debtDeltaText}}</view>
+      </view>
+    </view>
+    <view wx:elif="{{ledgerUnavailable}}" class="card quiet">往来明细没取到。上面的欠款和预收来自服务端，是准的。<text aria-role="button" class="link js-ledger-retry" bindtap="retryLedger">重试</text></view>
+    <view wx:elif="{{ledgerLoading}}" class="card quiet">正在加载…</view>
+    <view wx:else class="card quiet">还没有往来记录</view>
+    <button wx:if="{{ledger.length && ledgerHasMore && !ledgerLoading}}" class="btn-ghost ledger-more js-ledger-more" bindtap="onLoadMoreLedger">加载更多</button>
+    <view wx:if="{{ledger.length && ledgerLoading}}" class="card quiet">正在加载…</view>
+    <view wx:elif="{{ledger.length && !ledgerHasMore}}" class="card quiet">没有更多了</view>
+    </block>
+    <view class="senior-section">联系方式</view>
+    <view class="card contact-card accent-subtle contact-card-accent">
+      <view class="kv">
+        <text class="kv-k">电话</text>
+        <text class="kv-v">{{phoneText}}</text>
+      </view>
+      <view class="kv">
+        <text class="kv-k">地址</text>
+        <text class="kv-v">{{addressText}}</text>
+      </view>
+      <button class="hero-ghost contact-btn js-detail-phone" bindtap="callPhone">拨打电话</button>
+      <button class="hero-ghost contact-btn js-detail-edit" bindtap="goEdit">编辑客户资料</button>
+    </view>
+  </block>
+  <view wx:if="{{showPay}}" class="mask js-pay-sheet" bindtap="closePay">
+    <view class="sheet" catchtap="keepSheet">
+      <view class="grabber"></view>
+      <view class="accent-hairline"></view>
+      <view class="sheet-title">收款 · {{name}}</view>
+      <view class="pay-preview accent-subtle">
+        <view class="accent-rail-wrap">
+          <view class="accent-rail"></view>
+          <view class="accent-rail-body">
+            <view class="sheet-note pay-debt-note">当前欠款 ¥{{receivableText}}</view>
+          </view>
+        </view>
+      </view>
+      <view class="sheet-label">这次收到（元）</view>
+      <input
+        class="amount-input js-pay-amount"
+        type="digit"
+        value="{{payAmount}}"
+        bindinput="onPayAmount"
+        placeholder="输入金额"
+      />
+      <view wx:if="{{hasDebt}}" class="chips pay-chips">
+        <view aria-role="button" class="chip {{payFullOn ? 'on' : ''}} js-pay-full" bindtap="fillPayFull">收满 ¥{{payFullText}}</view>
+        <view aria-role="button" class="chip {{payHalfOn ? 'on' : ''}} js-pay-half" bindtap="fillPayHalf">收一半 ¥{{payHalfText}}</view>
+      </view>
+      <view class="sheet-label">备注</view>
+      <input
+        class="field-input js-pay-remark"
+        value="{{payRemark}}"
+        bindinput="onPayRemark"
+        placeholder="可选"
+      />
+      <view wx:if="{{payFeedback}}" class="feedback {{payFeedbackOk ? 'ok' : ''}} js-pay-feedback">{{payFeedback}}</view>
+      <view class="sheet-warn">多收的部分记入客户预收，下次开单时可选择抵扣。</view>
+      <button
+        class="btn-primary sheet-cta js-pay-submit"
+        bindtap="submitPay"
+        disabled="{{!payCanSubmit || paySubmitting}}"
+      >{{payReviewText}}</button>
+      <view class="sheet-cancel js-pay-cancel" bindtap="closePay">取消</view>
+    </view>
+  </view>
+  <view wx:if="{{showOpening}}" class="mask js-opening-sheet" bindtap="closeOpening">
+    <view class="sheet" catchtap="keepSheet">
+      <view class="grabber"></view>
+      <view class="accent-hairline"></view>
+<view class="sheet-title">记期初欠款 · {{name}}</view>
+      <view class="sheet-body">用小程序之前就欠下的钱。只加应收，不改库存、不计入销售和毛利。</view>
+      <view class="sheet-label">上线前欠了多少</view>
+      <input
+        class="amount-input js-opening-amount"
+        type="digit"
+        value="{{openingAmount}}"
+        bindinput="onOpeningAmount"
+        placeholder="输入金额"
+      />
+      <view class="sheet-label">备注</view>
+      <input
+        class="field-input js-opening-remark"
+        value="{{openingRemark}}"
+        bindinput="onOpeningRemark"
+        placeholder="例如 上线前旧账"
+      />
+      <view class="sheet-warn">已有期初记录的客户也能补记：各记一笔，不覆盖原来那条。</view>
+      <button
+        class="btn-primary sheet-cta js-opening-submit"
+        bindtap="submitOpening"
+        disabled="{{!openingCanSubmit || openingSubmitting}}"
+      >确认记账</button>
+      <view class="sheet-cancel js-opening-cancel" bindtap="closeOpening">取消</view>
+    </view>
+  </view>
+</view>
+<book-review id="book-review" />

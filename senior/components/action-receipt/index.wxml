@@ -1,0 +1,5 @@
+<view class="outcome">
+  <view class="outcome-title" aria-live="polite">{{receipt.title}}</view>
+  <view class="outcome-body">{{receipt.body}}</view>
+  <button class="outcome-button" bindtap="finish">{{receipt.button}}</button>
+</view>

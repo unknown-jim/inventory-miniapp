@@ -1,0 +1,304 @@
+
+<view class="page senior-page">
+  <page-loading wx:if="{{pageLoading}}" />
+  <ledger-error wx:elif="{{loadErrorText}}" title="{{loadErrorTitle}}" detail="{{loadErrorText}}"
+    retryable="{{loadErrorRetry}}" bind:retry="reload" />
+  <block wx:else>
+  <block wx:if="{{!editingLine}}">
+    <view class="senior-title">卖货开单</view>
+    <button class="sale-route js-customer-picker" bindtap="openCustomerPicker">
+      <view class="sale-route-label">客户</view><view>{{customerName}} ›</view>
+    </button>
+    <view class="senior-section">销售清单</view>
+    <view wx:if="{{cart.length}}" class="card order-list">
+      <button class="order-line js-cart-row" wx:for="{{cart}}" wx:key="key" bindtap="openCart">
+        <view class="order-line-name">{{item.name}}</view><view>{{item.specText}}　{{item.qty}} 件 × ¥{{item.priceText}}</view>
+      </button>
+    </view>
+    <button class="sale-route js-product-picker" bindtap="openPicker"><text>添加商品</text><text class="sale-route-label">选货或搜索 ›</text></button>
+    <view class="sale-total"><text>应收合计</text><text>¥{{amountText}}</text></view>
+  <view aria-role="button" class="fold-row js-info-row" bindtap="toggleInfo">
+    <text class="fold-title">经手人 · 备注</text>
+    <text class="fold-hint">{{infoHint}}</text>
+    <view class="chev"></view>
+  </view>
+  <view wx:if="{{infoOpen}}" class="card info-card">
+    <view class="field">
+      <view class="field-label">经手人</view>
+      <input class="field-input" maxlength="32" value="{{operatorName}}" bindinput="onOperatorName" placeholder="可选，默认自己" hidden="{{showPicker || showCustomerPicker || showSlip || showPaid || showCart}}" />
+      <view wx:if="{{members.length}}" class="muted field-hint">点选本店成员，也可手写</view>
+      <view class="chips" wx:if="{{members.length}}">
+        <view aria-role="button" class="chip {{item.on ? 'on' : ''}}"
+          wx:for="{{members}}"
+          wx:key="openid"
+          data-openid="{{item.openid}}"
+          bindtap="pickOperator"
+        >{{item.label}}</view>
+      </view>
+    </view>
+    <view class="field last">
+      <view class="field-label">备注</view>
+      <input class="field-input" data-field="remark" value="{{remark}}" bindinput="onField" placeholder="可选，会写在送货单上" hidden="{{showPicker || showCustomerPicker || showSlip || showPaid || showCart}}" />
+    </view>
+  </view>
+    <view class="cta-hold"></view>
+    <view class="cta-bar"><view class="cta-inner">
+      <button class="btn-primary submit-btn js-sale-submit js-paid-row" bindtap="openPaid" disabled="{{submitting || !cart.length}}">核对实收</button>
+    </view></view>
+  </block>
+  <block wx:else>
+    <view class="senior-title">{{productName}}</view>
+    <view class="senior-section">规格与价格</view>
+  <view class="card spec-card" wx:if="{{hasSpecs}}">
+    <block wx:if="{{multiMode}}">
+      <view class="field" wx:if="{{colors.length}}">
+        <view class="field-label">选择{{specAxis1}}</view>
+        <view class="chips">
+          <view aria-role="button" class="chip js-color-chip {{item.on ? 'on' : ''}}"
+            wx:for="{{colorOptions}}"
+            wx:key="value"
+            data-value="{{item.value}}"
+            bindtap="pickColor"
+          >{{item.value}}</view>
+        </view>
+      </view>
+      <view class="field">
+        <view class="field-label">选择{{specAxis2}}（可多选）</view>
+        <view class="chips">
+          <view aria-role="button" class="chip js-size-chip {{item.on ? 'on' : ''}}"
+            wx:for="{{sizeOptions}}"
+            wx:key="value"
+            data-value="{{item.value}}"
+            bindtap="pickSize"
+          >{{item.value}}</view>
+          <view
+            wx:if="{{sizes.length > 1}}"
+            class="chip js-size-all {{allSizesOn ? 'on' : ''}}"
+            bindtap="pickAllSizes"
+          >全选</view>
+        </view>
+      </view>
+      <view class="field-row batch-row">
+        <view class="field half">
+          <view class="field-label">全部填</view>
+          <view class="qty-box">
+            <input class="qty-input js-batch-qty" type="digit" value="{{batchQty}}" bindinput="onBatchQty" placeholder="0" hidden="{{showPicker || showCustomerPicker || showSlip || showPaid || showCart}}" />
+          </view>
+        </view>
+        <view class="field half">
+          <view class="field-label">单价</view>
+          <view class="qty-box">
+            <input class="qty-input price-input js-batch-price" type="digit" data-field="unitPrice" value="{{unitPrice}}" bindinput="onField" placeholder="0.00" hidden="{{showPicker || showCustomerPicker || showSlip || showPaid || showCart}}" />
+          </view>
+        </view>
+      </view>
+      <view class="cell-grid">
+        <view class="cell-cell" wx:for="{{cellRows}}" wx:key="value">
+          <view class="field-label">{{item.value}}</view>
+          <view class="qty-box {{item.over ? 'danger' : ''}}">
+            <input class="qty-input js-cell-qty" type="digit" value="{{item.qtyText}}" data-value="{{item.value}}" bindinput="onCellQty" placeholder="0" hidden="{{showPicker || showCustomerPicker || showSlip || showPaid || showCart}}" />
+          </view>
+          <text class="cell-hint {{item.over ? 'danger' : ''}}">{{item.hint}}</text>
+        </view>
+      </view>
+      <view wx:if="{{blankNote}}" class="blank-note js-blank-note">{{blankNote}}</view>
+      <view wx:if="{{batchLineCount > 0}}" class="batch-total">
+        <text class="batch-total-label">本批 {{batchLineCount}} 格 · 合计</text>
+        <text class="batch-total-amount accent-fg">¥{{lineAmountText}}</text>
+      </view>
+      <view wx:if="{{overNote}}" class="over-note js-over-note">{{overNote}}</view>
+      <button class="add-btn js-add-cart" bindtap="addCart" disabled="{{!canAdd}}" hidden="{{showPicker || showCustomerPicker || showSlip || showPaid || showCart}}">{{addBtnLabel}}</button>
+    </block>
+    <block wx:else>
+      <view class="spec-label">选择规格</view>
+      <view class="field" wx:if="{{colors.length}}">
+        <view class="field-label">{{specAxis1}}</view>
+        <view class="chips">
+          <view aria-role="button" class="chip js-color-chip {{item.on ? 'on' : ''}}"
+            wx:for="{{colorOptions}}"
+            wx:key="value"
+            data-value="{{item.value}}"
+            bindtap="pickColor"
+          >{{item.value}}</view>
+        </view>
+      </view>
+      <view class="field last" wx:if="{{sizes.length}}">
+        <view class="field-label">{{specAxis2}}</view>
+        <view class="chips">
+          <view aria-role="button" class="chip js-size-chip {{item.on ? 'on' : ''}} {{item.low ? 'low' : ''}} {{(colors.length && !selectedColor) ? 'disabled' : ''}}"
+            wx:for="{{sizeOptions}}"
+            wx:key="value"
+            data-value="{{item.value}}"
+            bindtap="pickSize"
+          >{{item.value}} {{item.stock}}</view>
+          <view
+            wx:if="{{sizes.length > 1}}"
+            class="chip js-size-all {{allSizesOn ? 'on' : ''}} {{(colors.length && !selectedColor) ? 'disabled' : ''}}"
+            bindtap="pickAllSizes"
+          >全选</view>
+        </view>
+      </view>
+      <view wx:if="{{blankNote}}" class="blank-note js-blank-note">{{blankNote}}</view>
+    </block>
+  </view>
+  <block wx:if="{{!multiMode}}">
+    <view class="field-row">
+      <view class="field half">
+        <view class="field-label">数量</view>
+        <view class="qty-box has-unit">
+          <input class="qty-input js-qty" type="digit" data-field="qty" value="{{qty}}" bindinput="onField" placeholder="0" hidden="{{showPicker || showCustomerPicker || showSlip || showPaid || showCart}}" />
+          <text class="qty-unit">件 · 可出 {{stockText}}</text>
+        </view>
+      </view>
+      <view class="field half">
+        <view class="field-label">本次售价</view>
+        <view class="qty-box">
+          <input class="qty-input price-input js-single-price" type="digit" data-field="unitPrice" value="{{unitPrice}}" bindinput="onField" placeholder="0.00" hidden="{{showPicker || showCustomerPicker || showSlip || showPaid || showCart}}" />
+        </view>
+      </view>
+    </view>
+    <view class="line-amount accent-fg">本行 ¥{{lineAmountText}}</view>
+    <view wx:if="{{overNote}}" class="over-note js-over-note">{{overNote}}</view>
+    <button class="add-btn js-add-cart" bindtap="addCart" disabled="{{!canAdd}}" hidden="{{showPicker || showCustomerPicker || showSlip || showPaid || showCart}}">加入清单</button>
+  </block>
+    <button class="btn-ghost" bindtap="leaveLine">返回销售清单</button>
+  </block>
+  <view wx:if="{{showPaid}}" class="mask" bindtap="closePaid">
+    <view class="sheet" catchtap="closePickerKeep">
+      <view class="accent-hairline"></view>
+      <view class="sheet-title center">核对实收</view>
+      <view class="pay-preview accent-subtle">
+        <view class="accent-rail-wrap">
+          <view class="accent-rail"></view>
+          <view class="accent-rail-body">
+            <view class="pay-row">
+              <view class="pay-total accent-fg">应收合计 ¥{{amountText}}</view>
+              <view class="muted">共 {{qtyTotal}} 件</view>
+            </view>
+          </view>
+        </view>
+      </view>
+      <view wx:if="{{customerPrepay > 0 && !prepayOn}}" class="prepay-hint js-prepay-hint" bindtap="togglePrepay">预收可抵 ¥{{prepayText}} · 本单未用（可点打开抵扣）</view>
+      <view wx:if="{{prepayOn && prepayUsed > 0}}" class="prepay-row">
+        <text class="prepay-k">预收款抵扣（{{customerName}}预存）</text>
+        <text class="prepay-v">−¥{{prepayUsedText}}</text>
+        <view aria-role="button" aria-label="取消本单预收抵扣" class="prepay-x js-prepay-off" catchtap="togglePrepay">×</view>
+      </view>
+      <view class="field-label">这次收到（元）</view>
+      <input class="paid-input js-paid" type="digit" value="{{paidAmount}}" bindinput="onPaidInput" placeholder="0.00" hidden="{{showPicker || showCustomerPicker || showSlip}}" />
+      <view class="chips">
+        <view aria-role="button" class="chip js-paid-full" bindtap="fillPaidFull">收满 ¥{{cashDueText}}</view>
+        <view aria-role="button" class="chip js-paid-none" bindtap="fillPaidNone">一分未收</view>
+        <view wx:if="{{customerPrepay > 0}}" class="chip {{prepayOn ? 'on' : ''}} js-paid-prepay" bindtap="togglePrepay">{{prepayOn ? '已抵预收' : '抵预收'}} ¥{{availableToApplyText}}</view>
+      </view>
+      <view wx:if="{{feedbackText}}" class="pay-feedback {{feedbackDanger ? 'danger' : ''}} js-paid-feedback">{{feedbackText}}</view>
+      <button wx:if="{{paidBlocked && !customerId}}" class="pick-cust-btn js-paid-pick-cust" bindtap="goPickCustomer">选客户</button>
+      <button class="btn-primary sheet-confirm js-paid-confirm" bindtap="confirmPaid" disabled="{{paidBlocked}}" hidden="{{showPicker || showCustomerPicker || showSlip}}">{{paidBlocked ? '核对销售' : '核对销售 · ¥' + (paidAmount || '0.00')}}</button>
+      <view class="sheet-cancel js-paid-cancel" bindtap="closePaid">取消</view>
+    </view>
+  </view>
+  <view wx:if="{{showCart}}" class="mask" bindtap="closeCart">
+    <view class="sheet" catchtap="closePickerKeep">
+      <view class="accent-hairline"></view>
+      <view class="sheet-title">{{cartHead}}</view>
+      <scroll-view scroll-y class="sheet-list">
+        <view class="cart-item" wx:for="{{cart}}" wx:key="key">
+          <view class="cart-head">
+            <view class="cart-col">
+              <view class="item-name">{{item.name}}</view>
+              <view class="muted"><block wx:if="{{item.specText}}">{{item.specText}}</block></view>
+            </view>
+            <text class="cart-amount accent-fg">¥{{item.amountText}}</text>
+          </view>
+          <view class="cart-ctrl">
+            <view aria-role="button" class="step-btn js-cart-minus" data-key="{{item.key}}" bindtap="stepDown">−</view>
+            <input class="step-input js-cart-qty" type="digit" value="{{item.qtyText}}" data-key="{{item.key}}" bindinput="onCartQty" hidden="{{showPicker || showCustomerPicker || showSlip}}" />
+            <view aria-role="button" class="step-btn js-cart-plus" data-key="{{item.key}}" bindtap="stepUp">＋</view>
+            <view class="cart-spacer"></view>
+            <view aria-role="button" class="del-btn js-cart-del {{cart.length <= 1 ? 'off' : ''}}" data-key="{{item.key}}" bindtap="removeCart">×</view>
+          </view>
+        </view>
+      </scroll-view>
+      <view class="sheet-cancel js-cart-close" bindtap="closeCart">收起</view>
+    </view>
+  </view>
+  <view wx:if="{{showPicker}}" class="mask" bindtap="closePicker">
+    <view class="sheet" catchtap="closePickerKeep">
+      <view class="accent-hairline"></view>
+      <view class="sheet-title">选择商品</view>
+      <input class="search" placeholder="输入商品名称、货号或条码" value="{{keyword}}" bindinput="onSearch" />
+      <scroll-view scroll-y class="sheet-list">
+        <view aria-role="button" class="sheet-item js-product-item"
+          wx:for="{{filtered}}"
+          wx:key="id"
+          data-id="{{item.id}}"
+          bindtap="onPick"
+        >
+          <image wx:if="{{item.image && !item.imageFailed}}" class="sheet-thumb" src="{{item.image}}" mode="aspectFill" lazy-load binderror="onSheetThumbError" data-index="{{index}}" />
+          <view class="sheet-body">
+            <view class="item-name">{{item.name}}</view>
+            <view class="muted">
+              <block wx:if="{{item.specTag}}">{{item.specTag}} · </block>货号 {{item.sku || '未填'}} · 库存 {{item.stock}}
+            </view>
+          </view>
+          <text class="muted">售价 ¥{{item.saleText}}</text>
+        </view>
+        <view wx:if="{{!filtered.length}}" class="empty">
+          <view class="empty-title">无匹配</view>
+          <view class="muted">无匹配时的空态。点「＋ 新增商品」建档，不取消开单。</view>
+        </view>
+      </scroll-view>
+      <view class="chips">
+        <view aria-role="button" class="chip add js-add-product" bindtap="goAddProduct">＋ 新增商品</view>
+      </view>
+      <view class="sheet-cancel js-picker-cancel" bindtap="closePicker">取消</view>
+    </view>
+  </view>
+  <view wx:if="{{showCustomerPicker}}" class="mask" bindtap="closeCustomerPicker">
+    <view class="sheet" catchtap="closePickerKeep">
+      <view class="accent-hairline"></view>
+      <view class="sheet-head">
+        <view class="sheet-title">选择客户</view>
+        <text aria-role="button" class="link" catchtap="goAddCustomer">新增</text>
+      </view>
+      <input class="search" placeholder="搜索客户" value="{{customerKeyword}}" bindinput="onCustomerSearch" />
+      <scroll-view scroll-y class="sheet-list">
+        <view aria-role="button" class="sheet-item js-walkin {{walkinDisabled ? 'off' : ''}}" bindtap="clearCustomer">
+          <view>
+            <view class="item-name">散客</view>
+            <view class="muted">{{walkinDisabled ? '本单实收不等于应收，散客不能选' : '不填写客户，送货单不显示收货人'}}</view>
+          </view>
+        </view>
+        <view aria-role="button" class="sheet-item js-customer-item"
+          wx:for="{{filteredCustomers}}"
+          wx:key="id"
+          data-id="{{item.id}}"
+          bindtap="onPickCustomer"
+        >
+          <view>
+            <view class="item-name">{{item.name}}</view>
+            <view class="muted">{{item.phone || '未填电话'}} · {{item.address || '未填地址'}}</view>
+          </view>
+        </view>
+        <view wx:if="{{!filteredCustomers.length}}" class="empty">没有匹配客户</view>
+      </scroll-view>
+      <view class="sheet-cancel js-cust-cancel" bindtap="closeCustomerPicker">取消</view>
+    </view>
+  </view>
+  <slip-overlay
+    id="slip-overlay"
+    show-slip="{{showSlip}}"
+    slip="{{slip}}"
+    exporting="{{exporting}}"
+    show-picker="{{showPicker}}"
+    show-customer-picker="{{showCustomerPicker}}"
+    export-style="{{exportStyle}}"
+    bind:close="closeSlip"
+    bind:export="exportSlip"
+    bind:stylechange="onSlipStyleChange"
+  />
+  </block>
+  <canvas type="2d" id="slipCanvas" class="slip-canvas" style="width: {{slipCanvasWidth}}px; height: {{slipCanvasHeight}}px;"></canvas>
+</view>
+<confirm-dialog id="confirmDialog" large="{{true}}" />
+<book-review id="book-review" />

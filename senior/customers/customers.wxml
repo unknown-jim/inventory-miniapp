@@ -1,0 +1,56 @@
+
+<view class="page senior-page">
+  <view class="senior-title form-title">客户与欠款</view>
+  <page-loading wx:if="{{pageLoading}}" />
+  <ledger-error wx:elif="{{loadErrorText}}" title="{{loadErrorTitle}}" detail="{{loadErrorText}}"
+    retryable="{{loadErrorRetry}}" bind:retry="reload" />
+  <block wx:else>
+    <view class="accent-hairline"></view>
+    <view class="tool-row">
+      <input
+        class="search js-customer-search"
+        placeholder="搜索客户名称 / 电话"
+        value="{{keyword}}"
+        bindinput="onSearch"
+      />
+      <view aria-role="button" class="add-btn js-customer-add" bindtap="goAdd">新增客户</view>
+    </view>
+    <view wx:if="{{list.length}}" class="sum-row js-customer-sum">{{sumText}}</view>
+    <view wx:if="{{!list.length}}" class="card empty">
+      <view class="empty-icon empty-icon-customers"></view>
+      <block wx:if="{{keyword}}">
+        <view class="empty-title">没有匹配的客户</view>
+        <view class="muted">换个名称、电话或地址再搜。</view>
+      </block>
+      <block wx:else>
+        <view class="empty-title">还没有客户</view>
+        <view class="muted">销售开单时选客户会自动建档</view>
+        <view class="empty-actions">
+          <button class="btn-primary js-customer-seed" bindtap="goAdd">＋ 新增客户</button>
+        </view>
+      </block>
+    </view>
+    <view wx:else class="card list-card">
+      <view aria-role="button" class="crow js-customer-item {{index===0 ? 'crow-first accent-selected' : ''}}"
+        wx:for="{{list}}"
+        wx:key="id"
+        data-id="{{item.id}}"
+        bindtap="goDetail"
+      >
+        <view class="crow-col">
+          <view class="crow-name">{{item.name}}</view>
+          <view class="crow-sub">{{item.metaText}}</view>
+        </view>
+        <view class="crow-amounts">
+          <view wx:if="{{item.hasDebt}}" class="debt-row">
+            <text class="debt-k">欠款</text>
+            <text class="debt-v js-customer-debt">¥{{item.receivableText}}</text>
+          </view>
+          <view wx:else class="crow-nodebt js-customer-nodebt">{{item.nodebtText}}</view>
+          <view class="crow-total">累计销售 ¥{{item.saleAmountText}}</view>
+        </view>
+        <view class="crow-chevron"></view>
+      </view>
+    </view>
+  </block>
+</view>

@@ -86,6 +86,7 @@ async function main() {
   }
   const region = currentEnv.functions[0].region
   console.log('env', ENV_ID, 'region', region)
+  await ensureCloudData(wx, currentEnv, region)
 
   let exists = false
   try {
@@ -144,7 +145,9 @@ async function main() {
   })
   await waitActive(wx.api, region)
   console.log('function deployed')
+}
 
+async function ensureCloudData(wx, currentEnv, region) {
   const db = currentEnv.databases && currentEnv.databases[0]
   const tag = (db && db.instanceId) || ENV_ID
   // ledger_records 漏了就是**上线路径直接断掉**：集合不存在，部署完每一次流水

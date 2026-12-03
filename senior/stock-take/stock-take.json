@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "盘点",
+  "usingComponents": {
+    "ledger-error": "/senior/components/ledger-error/index",
+    "page-loading": "/components/page-loading/index",
+    "confirm-dialog": "/components/confirm-dialog/index",
+    "book-review": "/senior/components/book-review/index"
+  }
+}

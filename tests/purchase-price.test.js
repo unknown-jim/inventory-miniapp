@@ -25,7 +25,7 @@ const util = require('../utils/util')
 // Node 里执行。这样断言盯的是源码本身，不是一份转写。
 // ===========================================================================
 
-const purchaseJs = fs.readFileSync(path.join(__dirname, '../pages/purchase/purchase.js'), 'utf8')
+const purchaseJs = require('./read-page-source')(path.join(__dirname, '../pages/purchase/purchase.js'))
 
 function idFactory() {
   let n = 0
@@ -61,7 +61,7 @@ function stripComments(src) {
 // pickRecent / pickSku / onField 同理：三个改动点各自的真入口。
 const METHOD_NAMES = [
   'pricePatch', 'applyProductState', 'selectProduct', 'pickSku', 'pickRecent',
-  'loadRecent', 'onField', 'skuOptionsOf', 'baseCostOf', 'refreshAmount', 'submit'
+  'loadRecent', 'openBatch', 'onField', 'skuOptionsOf', 'baseCostOf', 'refreshAmount', 'submit'
 ]
 
 // RECENT_SCAN / RECENT_KEEP 是模块级常量，不是方法，loadRecent 用得到 ——
@@ -579,7 +579,11 @@ assert.strictEqual(('    unitPrice: price,'.match(UNIT_PRICE_KEY_RE) || []).leng
     + '下面那条计数是恒真的假绿')
 assert.strictEqual(('keep ? this.data.unitPrice : fallback'.match(UNIT_PRICE_KEY_RE) || []).length, 0,
   '阴性对照：三元表达式里的 `this.data.unitPrice :` 不是写入点，不许被数进去')
-const unitPriceKeyCount = (purchaseNoComments.match(UNIT_PRICE_KEY_RE) || []).length
+// 切到多行进货时，initialLine 把已填的价格传给子组件。它不写回单行表单。
+// 下方实跑这次交接，这里仍逐一守原表单的七个位置。
+const batchHandoff = pageMethod(purchaseNoComments, 'openBatch')
+assert.strictEqual((batchHandoff.match(UNIT_PRICE_KEY_RE) || []).length, 1)
+const unitPriceKeyCount = (purchaseNoComments.replace(batchHandoff, '').match(UNIT_PRICE_KEY_RE) || []).length
 assert.strictEqual(unitPriceKeyCount, 7,
   '字面量 "unitPrice:" 应当恰好出现 7 次（data{} 初始值 + pricePatch 的 return + '
     + 'loadRecent 拼的 chip 条目 + pickRecent 的清空与回填两处 + submit 的 payload + submit 尾部的复位），'
@@ -651,7 +655,10 @@ async function recentGroup() {
   // 上一次这一格是按 31 进的货 —— 用真引擎造这张流水，形状与线上一致。
   const done = inv.applyPurchase(
     page.fx.products.slice(), [],
-    { productId: 'p-spec', skuId: cell.id, qty: 5, unitPrice: 31, remark: '' },
+    { items: [
+      { productId: 'p-spec', skuId: cell.id, qty: 1, unitPrice: 24 },
+      { productId: 'p-spec', skuId: cell.id, qty: 4, unitPrice: 31 }
+    ], remark: '' },
     900, 'rec-1', page.fx.skus.slice()
   )
   // applyPurchase 会把这一格的档案进价一并改成 31。这里**故意不把它带回夹具**：
@@ -682,6 +689,38 @@ async function recentGroup() {
   assert.strictEqual(page.data.unitPrice, '31', '点 chip 应当带出上次进价 31')
   assert.strictEqual(page.data.priceTouched, true,
     '点 chip 是店主主动要这个数，归属算他的 —— 标成系统的话下面那条回填会把它换掉')
+
+  typeField(page, 'unitPrice', '33.70')
+  typeField(page, 'qty', '6')
+  typeField(page, 'remark', '另议价格')
+  page.openBatch()
+  assert.ok(!page.data.batchMode, '未开通的店家留在旧表单')
+  page.setData({ extensions: true })
+  page.openBatch()
+  assert.strictEqual(page.data.batchMode, true)
+  assert.deepStrictEqual(page.data.initialLine, {
+    productId: 'p-spec', skuId: cell.id, qty: '6', unitPrice: '33.70', manualPrice: true, remark: '另议价格'
+  })
+  assert.strictEqual(page.data.priceTouched, true)
+  assert.strictEqual(page.data.unitPrice, '33.70', '切版只读取表单')
+  tapRecent(page, chip.key)
+
+  const finished = page.fx.skus.find(item => item.productId === 'p-blank' && !item.isBlank)
+  assert.ok(finished)
+  page.fx.records = inv.applyPurchase(page.fx.products, done.records, {
+    items: [{ productId: 'p-blank', skuId: finished.id, target: 'sku', qty: 1, unitPrice: 17 }]
+  }, 1000, 'direct-in', page.fx.skus).records
+  page.setData({ extensions: false })
+  await page.loadRecent()
+  assert.ok(!page.data.recent.some(item => item.skuId === finished.id))
+  page.setData({ extensions: true })
+  await page.loadRecent()
+  const direct = page.data.recent.find(item => item.skuId === finished.id)
+  assert.ok(direct)
+  tapRecent(page, direct.key)
+  assert.strictEqual(page.data.initialLine.skuId, finished.id)
+  assert.strictEqual(page.data.initialLine.unitPrice, '17')
+  assert.strictEqual(page.data.initialLine.manualPrice, true)
 
   // 他去别的页面转一圈（比如翻了下商品详情）再回来 —— onShow 的原路。
   page.selectProduct('p-spec')

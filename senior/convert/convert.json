@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "换规格 / 加工",
+  "usingComponents": {
+    "ledger-error": "/senior/components/ledger-error/index",
+    "book-review": "/senior/components/book-review/index"
+  }
+}

@@ -1,0 +1,50 @@
+.summary {
+  margin: 0 var(--space-xs) var(--space-lg);
+  font-size: var(--fs-caption);
+  color: var(--color-text-muted);
+}
+.list-card {
+  padding: 0 28rpx;
+}
+.restock-row {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap-min);
+  border-bottom: 2rpx solid var(--color-border-default);
+}
+.restock-row:last-child {
+  border-bottom: none;
+}
+.restock-name {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-label);
+  color: var(--color-text-primary);
+  word-break: break-word;
+}
+.restock-qty {
+  flex-shrink: 0;
+  margin-left: var(--gap);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+}
+.restock-remain {
+  color: var(--color-brand-accent);
+}
+.restock-threshold {
+  margin-left: 6rpx;
+  color: var(--color-text-muted);
+}
+.restock-chevron {
+  flex-shrink: 0;
+  margin-left: var(--space-sm);
+  color: var(--color-text-faint);
+  font-size: var(--fs-title);
+  line-height: 1;
+}
+
+@media (max-width: 375px) {
+  .restock-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; padding: 12px 0; }
+  .restock-name, .restock-qty { grid-column: 1; margin-left: 0; }
+  .restock-chevron { grid-column: 2; grid-row: 1 / span 2; }
+}

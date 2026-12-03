@@ -1,0 +1,4 @@
+.outcome { min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; padding: 24px 16px calc(16px + env(safe-area-inset-bottom)); color: #171717; background: #fafafa; }
+.outcome-title { font-size: 26px; font-weight: 700; line-height: 1.4; }
+.outcome-body { margin: 20px 0; padding: 16px; border-radius: 12px; background: #fff; font-size: 19px; line-height: 1.6; overflow-wrap: anywhere; }
+.outcome .outcome-button { width: 100%; box-sizing: border-box; min-height: 56px; margin: auto 0 0; padding: 10px 16px; display: flex; align-items: center; justify-content: center; color: #fff; background: #171717; border-radius: 10px; font-size: 20px; line-height: 1.4; white-space: normal; }

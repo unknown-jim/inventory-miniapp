@@ -1,0 +1,52 @@
+.card + .card {
+  margin-top: var(--space-md);
+}
+.list-card {
+  padding: 0 var(--card-pad);
+}
+.member-row {
+  padding: var(--space-md) 0;
+}
+.member-row + .member-row {
+  border-top: 2rpx solid var(--color-border-default);
+}
+.member-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+.member-name {
+  font-size: var(--fs-body);
+  font-weight: 500;
+  color: var(--color-text-primary);
+  word-break: break-all;
+}
+.member-gap {
+  flex: 1;
+  min-width: var(--space-sm);
+}
+.last {
+  margin-bottom: 0;
+}
+.member-edit .action-strip {
+  margin-top: var(--space-md);
+}
+.cta-hold {
+  height: calc(env(safe-area-inset-bottom) + 160rpx);
+}
+.cta-bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 10;
+  background: var(--color-bg-card);
+  border-top: 2rpx solid var(--color-border-default);
+}
+.cta-inner {
+  padding: var(--space-sm) var(--page-pad) calc(env(safe-area-inset-bottom) + var(--space-lg));
+}
+.safe-area {
+  height: calc(env(safe-area-inset-bottom) + 68rpx);
+}
+.chip.on { background: var(--color-brand-accent-subtle); color: var(--color-brand-accent); }

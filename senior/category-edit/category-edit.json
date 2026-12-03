@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "种类模板",
+  "usingComponents": {
+    "action-receipt": "/senior/components/action-receipt/index",
+    "confirm-dialog": "/components/confirm-dialog/index"
+  }
+}

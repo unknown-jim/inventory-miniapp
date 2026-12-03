@@ -146,13 +146,14 @@ function stripComments(src) {
 function dataBlock(rel) {
   const full = path.join(root, rel)
   assert.ok(fs.existsSync(full), '页面不存在了：' + rel)
-  const src = stripComments(fs.readFileSync(full, 'utf8'))
+  const src = stripComments(require('./read-page-source')(full))
   const at = src.indexOf('\n  data: {')
   assert.ok(at >= 0, rel + ' 里找不到顶层的 data: { 块（页面写法变了，本测试的判据要跟着改）')
   return braceBlock(src.slice(at), 'data: {')
 }
 
 const HAS_PAGE_LOADING = [
+  'pages/adjust/adjust.js',
   'pages/index/index.js',
   'pages/customers/customers.js',
   'pages/shop/shop.js',
@@ -176,8 +177,7 @@ const NO_PAGE_LOADING = [
   'pages/customer-edit/customer-edit.js',
   'pages/records/records.js',
   // 同一批新进的落点，但**没有**这个字段：用例里一律等各自的业务字段
-  //（如 adjust 等 productId、convert 等 productId）
-  'pages/adjust/adjust.js',
+  //（例如 convert 等 productId）
   'pages/convert/convert.js',
   'pages/product-edit/product-edit.js',
   'pages/categories/categories.js',

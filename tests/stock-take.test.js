@@ -13,6 +13,7 @@ const util = require('../utils/util')
 const inventory = require('../utils/inventory')
 
 function read(rel) {
+  if (/^pages\/.*\.js$/.test(rel)) return require('./read-page-source')(path.join(root, rel))
   return fs.readFileSync(path.join(root, rel), 'utf8')
 }
 
@@ -244,7 +245,11 @@ okInst.submit().then(function () {
         const failWx = makeWx()
         const failStore = submitStore(2)
         const failInst = primed(failStore, failWx, [[8, '5'], [23, '20'], [15, '17']])
+        failInst.endBookingProgress = function () { failWx.calls.push(['endBookingProgress']) }
         return failInst.submit().then(function () {
+          const progressEnd = failWx.calls.findIndex(c => c[0] === 'endBookingProgress')
+          assert.ok(progressEnd >= 0 && progressEnd < failWx.calls.findIndex(c => c[0] === 'confirmDialog'),
+            '部分记账后的提示必须在保存遮罩关闭后出现')
           assert.strictEqual(failStore.sent.length, 2, '第二条失败就停，不再发第三条')
           const modal = failWx.calls.filter(function (c) { return c[0] === 'confirmDialog' })
           assert.strictEqual(modal.length, 1, '部分成功要弹「只记上了一部分」')
@@ -278,6 +283,13 @@ okInst.submit().then(function () {
             '差异行的浅底要用 B1 已落地的 --color-amber-50（稿 4:915 的 amber/50）')
           assert.ok(wxss.indexOf('var(--color-amber-700)') >= 0,
             '差值文字要用 --color-amber-700（稿 4:931 的 amber/700）')
+
+          // 大字行由 flex 切为 grid 时，后声明的简写 padding 曾让差异竖线穿过三行文字。
+          const seniorCss = read('senior/stock-take/stock-take.wxss')
+          const rowRules = seniorCss.match(/^\.take-row\s*\{[^}]*\}/gm)
+          const finalRow = rowRules[rowRules.length - 1]
+          assert.ok(/padding:\s*(?:\S+\s+){3}calc\(var\(--space-lg\) \+ 6rpx \+ var\(--space-md\)\)/.test(finalRow),
+            '普通行和差异行的左侧必须同时给竖线及文字留足间距')
 
           const wxml = read('pages/stock-take/stock-take.wxml')
           assert.ok(wxml.indexOf('class="page"') >= 0, '根节点要 class="page"')

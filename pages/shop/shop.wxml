@@ -11,6 +11,9 @@
      删除店铺 7:212 实心红 强于 清空 4:574 白底红描边 强于 移出成员（在成员页）红字链。
      恢复清空前数据 4:576 是白底中性描边，它是撤销路径不是破坏动作，不进红档。 -->
 <view class="page">
+  <button class="display-setting" bindtap="chooseDisplay" aria-label="界面模式，当前为标准版">
+    <text>界面模式</text><text>标准版 ›</text>
+  </button>
   <block wx:if="{{pageLoading}}">
     <page-loading />
   </block>
@@ -43,7 +46,7 @@
           placeholder="店铺名称"
         />
       </view>
-      <button class="btn-primary gap-top js-shop-create" bindtap="createShop">创建并进入</button>
+      <button class="btn-primary gap-top js-shop-create" disabled="{{shopWorking}}" bindtap="createShop">创建并进入</button>
     </view>
 
     <view class="card accent-subtle">
@@ -204,7 +207,7 @@
             placeholder="店铺名称"
           />
         </view>
-        <button class="btn-primary gap-top js-shop-create" bindtap="createShop">创建并进入</button>
+        <button class="btn-primary gap-top js-shop-create" disabled="{{shopWorking}}" bindtap="createShop">创建并进入</button>
       </view>
       <view class="list-item" hover-class="press" bindtap="toggleJoin">
         <view class="list-title">加入别人的店（把身份码发给店主）</view>
@@ -227,14 +230,14 @@
 
     <!-- 稿上没有这张卡的样张（shop-onboarding 交接第 6 节第 1 条已登记），
          所以只换 token、不换形状。 -->
-    <view wx:if="{{canMigrate}}" class="card">
+    <view wx:if="{{canMigrate && hasCurrentShop}}" class="card">
       <view class="card-title">本机还有一份旧账本</view>
-      <view class="muted gap-top-sm">只会上传到当前店一次。若云上已经有账，就不要传，以免两份账对打。</view>
-      <button class="btn-primary gap-top" bindtap="migrateLocal">把本机账本上传到当前店</button>
+      <view class="muted gap-top-sm">只会上传到当前店一次。上传前请核对目标店铺和旧账来源。</view>
+      <button class="btn-primary gap-top" disabled="{{shopWorking}}" bindtap="migrateLocal">把本机账本上传到当前店</button>
     </view>
 
     <!-- 稿 card/数据危险区 4:572。清空与恢复按稿注 4:583 和 13:601 两处 owner-gated
-         （服务端只有 requireMember，这道闸是客户端的，见规格 5.4 与 OPEN-Q-1）。
+         ，服务端也会校验店主权限。
          删除店铺前面隔着稿上的 spacer 24（13:368）加 hairline（13:369），
          就是为了不让手指从「恢复」直接滑到「删店」。 -->
     <view wx:if="{{(isOwner && showLedgerReset) || canDeleteShop}}" class="card">
@@ -242,17 +245,17 @@
       <block wx:if="{{isOwner && showLedgerReset}}">
         <block wx:if="{{!isEmpty}}">
           <view class="muted gap-top">只清商品、客户、种类模板和流水。店铺和成员还在。</view>
-          <button class="danger-outline js-clear" bindtap="clearData">清空本店数据</button>
+          <button class="danger-outline js-clear" disabled="{{shopWorking}}" bindtap="clearData">清空本店数据</button>
         </block>
         <block wx:if="{{canRestore}}">
           <view class="muted gap-top">可恢复到最近一次清空前。清空之后新记的账会丢掉。</view>
-          <button class="action gap-top-sm js-restore" bindtap="restoreCleared">恢复清空前数据</button>
+          <button class="action gap-top-sm js-restore" disabled="{{shopWorking}}" bindtap="restoreCleared">恢复清空前数据</button>
         </block>
       </block>
       <block wx:if="{{canDeleteShop}}">
         <view class="danger-split"></view>
         <view class="muted gap-top">店铺、成员、账本和清空记录都会删掉，不能从本程序找回。</view>
-        <button class="danger-solid js-delete-shop" bindtap="deleteShop">删除店铺</button>
+        <button class="danger-solid js-delete-shop" disabled="{{shopWorking}}" bindtap="deleteShop">删除店铺</button>
       </block>
     </view>
 

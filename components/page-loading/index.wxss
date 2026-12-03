@@ -23,7 +23,12 @@
   border: 4rpx solid transparent;
   border-top-color: var(--color-text-primary);
   border-radius: 50%;
-  animation: page-loading-spin var(--duration-base) linear infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-loading-spin {
+    animation: page-loading-spin var(--duration-base) linear infinite;
+  }
 }
 
 @keyframes page-loading-spin {

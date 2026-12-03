@@ -1,4 +1,6 @@
 {
   "navigationBarTitleText": "库存调整",
-  "usingComponents": {}
+  "usingComponents": {
+    "page-loading": "/components/page-loading/index"
+  }
 }

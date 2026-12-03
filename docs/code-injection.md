@@ -8,14 +8,14 @@
 - [占位组件](https://developers.weixin.qq.com/miniprogram/dev/framework/custom-component/placeholder.html)（微信官方文档）
 - [小程序性能优化指南](https://developers.weixin.qq.com/community/develop/doc/00040e5a0846706e893dcc24256009)（官方社区置顶，对应开发者工具「代码质量」扫描）
 
-下面的「必须 / 建议」以这两处官方材料为准；「本仓库怎么做」由当前项目形态推导：原生小程序、两个共用自定义组件（加载态、送货单弹层）、无插件、无分包、5 个 tab 页必须留在主包。
+项目使用原生小程序。标准版与两版共用的业务控制器在主包，大字版页面在普通分包 `senior`。
 
 ## 当前状态
 
 | 项 | 状态 |
 |---|---|
-| 自定义组件 | `page-loading`（账本加载）、`slip-overlay`（送货单弹层）。各页 JSON 按需声明，不进全局 `usingComponents` |
-| 插件 / 分包 | 无 |
+| 自定义组件 | 加载、阻断、送货单、确认、记一笔和多行进货由两版按页声明。大字版的记账核对组件 `book-review` 随分包加载 |
+| 分包 | `app.json` 的 `subPackages` 注册 `senior`，含 20 个对应业务页面和「界面模式」设置页 |
 | `lazyCodeLoading` | 已写入 `app.json`，之后不得删除 |
 | JS / WXSS / WXML 压缩 | 已开（`project.config.json`） |
 | 上传过滤无依赖文件 | **关闭**。分析器仍可能漏掉 `require` 的 JS；共用 WXML/WXSS 已改成自定义组件，让扫描能看见 `usingComponents` |
@@ -80,9 +80,11 @@
 
 `project.config.json` / `project.private.config.json` 里的 `lazyloadPlaceholderEnable` 只用于**调试占位态**（打开后组件停在占位、不再注入）。日常开发保持 `false`，不要当正式开关。
 
-## 3. 分包（体量上来再拆）
+## 3. 两版页面与分包
 
-现在全在主包是合理的。出现以下任一情况再拆：
+主包的四个原生 tab 是看板、商品、流水、客户。大字版沿用同一账本，在 `senior/` 下维护独立 WXML、WXSS 和导航。两版入口加载 `pages/<业务>/controller.js` 共享取数、校验和记账行为。大字版通过常规分包导航到对应页面。切换版本由 `utils/ui-navigation.js` 处理。
+
+后续新增分包时考虑以下情况：
 
 - 主包（不含插件）接近 1.5MB（指南建议阈值；单包上限 2MB）
 - 某功能只被少数非 tab 页使用（报表、打印模板、批量导入等）
@@ -90,12 +92,12 @@
 
 拆的时候：
 
-- **tabBar 的 5 个页面必须留在主包**，不能放进分包。
+- **四个原生 tabBar 页面留在主包**。
 - 仅被分包使用的 JS / 组件，不要留在主包。
 - 跨分包引用组件必须配 `componentPlaceholder`，否则分包未下载完会中断渲染。
 - 插件不要写进主包 `plugins`；放入分包并用分包异步化。
 
-现在就拆分包会拉长路径：tab 跳转要等下载，而当前几乎吃不到收益。
+标准版日常页面直接在主包运行。点首次提示的「切换」或打开店铺设置中的「界面模式」时加载分包。
 
 ## 4. 与代码质量扫描对齐
 
@@ -108,7 +110,7 @@
 | 必须：去掉无依赖文件 | 无用文件删掉或用 `packOptions.ignore` 排除。共用 WXML/WXSS 不要用 `<include>` / `@import`（分析器看不见，代码质量会判无依赖）；改成页面 JSON 声明的自定义组件。**不要**开 `ignoreUploadUnusedFiles` / `ignoreDevUnusedFiles`，分析器仍可能漏掉送货单 JS |
 | 压缩 JS / WXSS / WXML | 保持 `minified`、`minifyWXSS`、`minifyWXML` 为 true |
 | 建议：图片/音频 >200KB | tab 图标可留包内；超过 200KB 的静态资源走 CDN |
-| 建议：主包仅被分包依赖的 JS/组件 | 有分包之后再挪；现在无分包则不适用 |
+| 建议：主包仅被分包依赖的 JS/组件 | 大字版独用的核对组件和交易页装饰器放在 `senior/`，两版共同依赖的控制器与账本接口放在主包 |
 
 ## 5. 不要做
 

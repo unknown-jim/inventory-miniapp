@@ -1,0 +1,92 @@
+
+<view class="page senior-page">
+  <page-loading wx:if="{{pageLoading}}" />
+  <ledger-error wx:elif="{{loadErrorText}}" title="{{loadErrorTitle}}" detail="{{loadErrorText}}"
+    retryable="{{loadErrorRetry}}" bind:retry="reload" />
+  <purchase-lines wx:elif="{{batchMode && extensions}}" id="purchase-lines" initial-product="{{productId}}" initial-line="{{initialLine}}" large="{{true}}" bind:booked="batchBooked" />
+  <block wx:else>
+    <button wx:if="{{extensions}}" class="btn-ghost js-purchase-batch" bindtap="openBatch">多行进货 / 分规格入库</button>
+    <view class="accent-hairline"></view>
+    <block wx:if="{{recent.length}}">
+      <view class="muted recent-label">最近进货（点选带出，只改数量）</view>
+      <view class="chips recent-chips">
+        <view
+          class="chip js-purchase-recent {{recentKey === item.key ? 'on' : ''}}"
+          wx:for="{{recent}}"
+          wx:key="key"
+          data-key="{{item.key}}"
+          bindtap="pickRecent"
+        >{{item.label}}</view>
+      </view>
+    </block>
+    <view class="card">
+      <view class="field">
+        <view class="field-label">商品</view>
+        <view class="field-input picker js-purchase-picker" bindtap="openPicker">{{productName}}</view>
+      </view>
+      <view class="muted meta js-purchase-stock">{{stockText}}</view>
+      <view class="spec-block" wx:if="{{hasSpecs && !blankProcess}}">
+        <view class="field-label">选择规格</view>
+        <view class="chips">
+          <view
+            class="chip js-purchase-sku {{item.on ? 'on' : ''}}"
+            wx:for="{{skuOptions}}"
+            wx:key="id"
+            data-id="{{item.id}}"
+            bindtap="pickSku"
+          >{{item.label}} 余 {{item.stock}}</view>
+        </view>
+      </view>
+      <view class="field-row">
+        <view class="field half">
+          <view class="field-label">数量</view>
+          <input class="field-input js-purchase-qty" type="digit" data-field="qty" value="{{qty}}" bindinput="onField" placeholder="0" hidden="{{showPicker}}" />
+        </view>
+        <view class="field half">
+          <view class="field-label">本次进价</view>
+          <input class="field-input js-purchase-price" type="digit" data-field="unitPrice" value="{{unitPrice}}" bindinput="onField" placeholder="0.00" hidden="{{showPicker}}" />
+        </view>
+      </view>
+      <view class="total accent-fg">
+        <text class="muted">合计</text>
+        <text class="total-num">{{totalText}}</text>
+      </view>
+      <view wx:if="{{costHint}}" class="muted tip js-purchase-cost-hint">{{costHint}}</view>
+      <view class="muted tip">{{blankProcess ? '进货记入待加工库存。销售时再选规格；规格格和待加工库存不是一回事。' : (hasSpecs ? '本次进价会更新该规格的进价，之后销售按新进价算毛利。' : '本次进价会更新该商品的进价，之后销售按新进价算毛利。')}}</view>
+      <view class="field last">
+        <view class="field-label">备注</view>
+        <input class="field-input" data-field="remark" value="{{remark}}" bindinput="onField" placeholder="可选" hidden="{{showPicker}}" />
+      </view>
+    </view>
+    <view class="save-bar" hidden="{{showPicker}}">
+      <button class="btn-primary save-btn js-purchase-submit" disabled="{{submitting}}" bindtap="submit">{{submitting ? '记账中…' : '确认入库 · ¥' + amountText}}</button>
+    </view>
+    <view wx:if="{{showPicker}}" class="mask" bindtap="closePicker">
+      <view class="sheet" catchtap="closePickerKeep">
+        <view class="sheet-title">选择商品</view>
+        <input class="search js-purchase-search" placeholder="搜索商品" value="{{keyword}}" bindinput="onSearch" />
+        <scroll-view scroll-y class="sheet-list">
+          <view
+            class="sheet-item js-purchase-item"
+            wx:for="{{filtered}}"
+            wx:key="id"
+            data-id="{{item.id}}"
+            bindtap="onPick"
+          >
+            <image wx:if="{{item.image && !item.imageFailed}}" class="sheet-thumb" src="{{item.image}}" mode="aspectFill" lazy-load binderror="onSheetThumbError" data-index="{{index}}" />
+            <view class="sheet-body">
+              <view class="item-name">{{item.name}}</view>
+              <view class="muted">
+                <block wx:if="{{item.specTag}}">{{item.specTag}} · </block>货号 {{item.sku || '未填'}} · 库存 {{item.stock}}
+              </view>
+            </view>
+            <text class="muted">进价 ¥{{item.costText}}</text>
+          </view>
+          <view wx:if="{{!filtered.length}}" class="empty">没有匹配商品</view>
+        </scroll-view>
+      </view>
+    </view>
+  </block>
+</view>
+
+<book-review id="book-review" />

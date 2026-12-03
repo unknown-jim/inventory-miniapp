@@ -385,20 +385,25 @@
 }
 
 .record-amount {
-  flex-shrink: 0;
+  max-width: 52%;
+  text-align: right;
+  overflow-wrap: anywhere;
   margin-left: var(--space-md);
   font-size: var(--fs-amount);
   font-weight: 600;
   color: var(--color-text-primary);
 }
 
+.record-amount-label {
+  font-size: var(--fs-caption);
+  margin-right: var(--space-xs);
+}
+
 /* ---- 骨架屏（稿 Screen/00b 看板骨架 13:216 的 content 13:219） ----
        灰条色是 neutral/200 3:16，圆角 8px = 16rpx，外框 gap 10px = 20rpx。
        高度逐条对稿：hero 135 / cta 52 / banner 44 / stat 165x91（间距 13）
        / 两处小标题 80x20 / restock-card 72 / records 63，全部 x2 换算成 rpx。
-       闪动照稿用 duration-base + easing-standard 循环（稿 13:61）。
-       200ms 半程确实快，B1 的 OQ-6 已经预告过同一个疑问，处置一致：照稿执行，
-       改一个 token 名就能回滚。 */
+       不支持动效偏好或已开启减弱动效的设备使用静态占位。 */
 
 .skel {
   display: flex;
@@ -409,7 +414,12 @@
 .skel-bar {
   background: var(--color-neutral-200);
   border-radius: 16rpx;
-  animation: skel-blink var(--duration-base) var(--easing-standard) infinite alternate;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skel-bar {
+    animation: skel-blink 1.6s ease-in-out infinite alternate;
+  }
 }
 
 @keyframes skel-blink {
@@ -417,7 +427,7 @@
     opacity: 1;
   }
   to {
-    opacity: 0.55;
+    opacity: 0.82;
   }
 }
 

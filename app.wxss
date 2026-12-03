@@ -276,6 +276,18 @@ button::after {
   font-weight: 600;
 }
 
+/* 带金额的确认按钮允许在窄屏换行，并撑开容器显示完整金额。 */
+.btn-primary.amount-action {
+  width: 100%;
+  box-sizing: border-box;
+  height: auto;
+  min-height: var(--tap-lg);
+  padding: 12px 10px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .btn-primary[disabled] {
   background: var(--color-fill-ghost);
   color: var(--color-neutral-500);
@@ -662,3 +674,71 @@ button::after {
   color: var(--color-text-primary);
   font-weight: 600;
 }
+
+/* 设备界面偏好。标准页面只使用提示和店铺设置入口。 */
+.display-hint { position: fixed; z-index: 90; left: 16px; right: 16px; bottom: 8px; display: flex; align-items: center; min-height: 64px; padding: 8px 4px 8px 16px; box-sizing: border-box; background: #171717; color: white; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.16); font-size: 18px; }
+.display-hint text { flex: 1; }
+.display-hint .hint-switch, .display-hint .hint-close {
+  flex: none;
+  box-sizing: border-box;
+  margin: 0;
+  min-height: 48px;
+  padding: 0 8px;
+  line-height: 48px;
+  font-size: 18px;
+  color: white;
+  background: transparent;
+}
+.display-hint .hint-switch { width: 72px; text-decoration: underline; font-weight: 600; }
+.display-hint .hint-close { width: 52px; }
+.hint-close::after, .hint-switch::after, .display-setting::after { border: none; }
+.display-setting { display: flex; align-items: center; justify-content: space-between; text-align: left; margin: 0 0 12px; padding: 12px 16px; min-height: 52px; background: #fff; color: #171717; font-size: var(--fs-title); line-height: 1.4; border: 1px solid var(--color-border-default); border-radius: 10px; }
+.page .display-setting { width: 100%; box-sizing: border-box; }
+.display-setting text:last-child { color: #525252; font-size: var(--fs-body); }
+.senior-page {
+  --fs-caption: 16px;
+  --fs-label: 17px;
+  --fs-body: 18px;
+  --fs-title: 22px;
+  --fs-amount: 22px;
+  --fs-amount-lg-sm: 21px;
+  --fs-amount-lg: 26px;
+  --fs-display: 28px;
+  --tap-min: 48px;
+  --tap-md: 50px;
+  --tap-lg: 56px;
+  --color-text-muted: #525252;
+  --color-text-faint: #595959;
+  font-size: 18px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.senior-title { font-size: 24px; font-weight: 700; line-height: 1.3; }
+.senior-page .field-input, .senior-page .search { min-height: 50px; font-size: 18px; }
+.senior-page .btn-primary { min-height: 56px; white-space: normal; }
+.senior-page .cta-inner > button,
+.senior-page button.sheet-cta,
+.senior-page button.save-btn,
+.senior-page .senior-menu > button,
+.senior-page button.senior-disclosure {
+  width: 100%;
+  box-sizing: border-box;
+}
+.senior-page .btn-ghost, .senior-page .chip { min-height: 48px; white-space: normal; }
+
+.senior-section { font-size: 21px; font-weight: 650; line-height: 1.4; margin: 19px 0 9px; }
+.senior-menu { padding: 0 14px; }
+.senior-menu button, .senior-disclosure { width: 100%; min-height: 56px; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; margin: 0; background: white; text-align: left; color: #171717; font-size: 18px; line-height: 1.5; border-radius: 0; }
+.senior-menu button::after { border: none; }
+.senior-menu button + button { border-top: 1px solid #e5e5e5; }
+.senior-disclosure { margin: 12px 0; padding: 10px 14px; border-radius: 12px; }
+.senior-disclosure text, .senior-menu button text { flex: none; color: #525252; }
+
+.senior-page .form-title { margin: 0 0 16px; }
+.senior-page .field-row { flex-wrap: wrap; }
+.senior-page .field-row > .field.half { min-width: 120px; }
+.senior-page .chips { row-gap: 8px; }
+.senior-page .btn-row { flex-wrap: wrap; }
+.senior-page .btn-row button { min-width: 112px; }
+.senior-page .row-link, .senior-page .sheet-cancel { min-width: var(--tap-min); min-height: var(--tap-min); box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
+.senior-page .chip { min-width: var(--tap-min); box-sizing: border-box; }

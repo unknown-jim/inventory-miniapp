@@ -797,12 +797,16 @@ function summaryRows(slip) {
   const rows = [
     { label: '总数', value: qtyTotalText(slip.lines) + ' 件' },
     { label: '应收', value: '¥' + slip.dueText },
-    { label: '实收', value: '¥' + slip.paidText }
+    { label: slip.hasPrepayAdded ? '本单结算' : '实收', value: '¥' + slip.paidText }
   ]
   // 【G1】抵了预收才多这一格。没抵的单子（含全部老单）格数与改动前逐字相同，
   // 所以 tests/slip-image.test.js 那批静态钉子一条都不动。
   // 布局不用跟着改：layoutSummary 的 cellW = boxW / main.length 是现算的，
   // 多一格自己会窄，数字宽度由 fitFont 兜住。
+  if (slip.hasPrepayAdded) {
+    rows.push({ label: '顾客交付', value: '¥' + slip.cashReceivedText },
+      { label: '转入预收', value: '¥' + slip.prepayAddedText })
+  }
   if (slip.hasPrepayUsed) {
     rows.push({ label: '预收抵扣', value: '¥' + slip.prepayUsedText })
   }

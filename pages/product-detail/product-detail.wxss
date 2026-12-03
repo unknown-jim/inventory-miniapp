@@ -167,6 +167,9 @@
   background: var(--color-brand-accent);
   border-radius: 3rpx;
 }
+
+
+.warning-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-md); padding: var(--space-md) 0; color: #0f756e; font-weight: 600; }
 .stock-card.accent-subtle { }
 .accent-fg, .price.accent-fg, .price-num.accent-fg {
   color: var(--color-brand-accent);

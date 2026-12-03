@@ -2,7 +2,7 @@
      结构对设计稿 sheet/记一笔(3:323)、sheet/库存修正(4:31)、sheet/选原销售单(11:29)、
      sheet/select·收款(11:58)；遮罩层级见 demo/记一笔遮罩层级(7:112)。 -->
 <view wx:if="{{show}}" class="rs-mask js-rs-mask" bindtap="onClose" catchtouchmove="noop">
-  <view class="rs-sheet" catchtap="noop">
+  <view class="rs-sheet {{step === 'customer' || step === 'order' || step === 'product' ? 'rs-picker-sheet' : ''}}" catchtap="noop">
     <view
       class="rs-grabber-wrap"
       bindtouchstart="onGrabStart"
@@ -104,7 +104,8 @@
         <input
           class="rs-search-input js-rs-customer-search"
           value="{{customerKeyword}}"
-          placeholder="搜索客户"
+          aria-label="搜索客户名称或电话"
+          placeholder="搜索客户名称或电话"
           bindinput="onCustomerSearch"
         />
       </view>
@@ -127,6 +128,7 @@
         </view>
         </scroll-view>
         </block>
+        <view wx:elif="{{customerKeyword}}" class="rs-empty">没有找到匹配的欠款客户</view>
         <view wx:else class="rs-empty">没有欠款客户，都收清了</view>
       </view>
     </block>
@@ -134,6 +136,9 @@
     <!-- 退货 › 选原销售单：只列可退 > 0，时间倒序，不开空白退货单 -->
     <block wx:elif="{{step === 'order'}}">
       <view class="rs-title">选择原销售单</view>
+      <view wx:if="{{senior}}" class="rs-search">
+        <input class="rs-search-input" aria-label="查原单" placeholder="输入客户或单号" value="{{orderKeyword}}" bindinput="onOrderSearch" bindconfirm="loadOlderOrders" confirm-type="search" />
+      </view>
       <view class="rs-picker-body">
         <view wx:if="{{loading}}" class="rs-empty">正在读取…</view>
         <block wx:elif="{{orders.length}}">
@@ -157,8 +162,11 @@
         </view>
         </scroll-view>
         </block>
+        <view wx:elif="{{orderLoadError}}" class="rs-empty">读取销售单失败，请重试</view>
+        <view wx:elif="{{senior && (hasOlderOrders || orderKeyword)}}" class="rs-empty">已查的销售单中没有匹配的可退商品</view>
         <view wx:else class="rs-empty" data-tone="accent">没有可退的销售单</view>
       </view>
+      <button wx:if="{{senior && (hasOlderOrders || orderLoadError)}}" class="btn-ghost js-rs-older" disabled="{{loading}}" bindtap="loadOlderOrders">{{orderLoadError ? '重试查询' : '查更早的单'}}</button>
     </block>
 
     <!-- 库存修正 › 选商品：两个落点共用这一个 picker（数量对不上 -> pages/adjust，
@@ -170,7 +178,8 @@
         <input
           class="rs-search-input js-rs-product-search"
           value="{{productKeyword}}"
-          placeholder="搜索商品"
+          aria-label="搜索商品名、货号或条码"
+          placeholder="商品名、货号或条码"
           bindinput="onProductSearch"
         />
       </view>
@@ -196,6 +205,6 @@
       </view>
     </block>
 
-    <view class="rs-cancel js-rs-cancel" bindtap="onClose">取消</view>
+    <view class="rs-cancel js-rs-cancel" aria-role="button" bindtap="onClose">取消</view>
   </view>
 </view>

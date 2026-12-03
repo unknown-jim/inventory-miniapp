@@ -887,7 +887,7 @@ function totalStock(skus, productId) {
   assert.deepStrictEqual(apply.fromRecordDoc(apply.toRecordDoc(sampleSaleRecord, 'b-rt', 'sh-rt')), sampleSaleRecord,
     'returnedAmount 必须原样活过文档往返')
 
-  // ④ returnsOfSale 升序 = 记账顺序：createdAt 乱序录入，取回按 (createdAt, id) 升序
+  // ④ 请求时钟乱序，事务分配的记账时间递增，按升序读回退货单。
   const roShop = await new Shop({ ids: idFactory('ro') }).open('顺序店')
   await roShop.call('saveProduct', { name: '顺序货', costPrice: 1, salePrice: 10, stock: 50, alertQty: 1 })
   const roLists = await roShop.ledger()
@@ -910,7 +910,7 @@ function totalStock(skus, productId) {
   const roReturns = await roStore.returnsOfSale(roSale.id)
   assert.deepStrictEqual(roReturns.map(function (item) {
     return item.createdAt
-  }), [3000, 4000, 5000], 'returnsOfSale 必须按记账顺序（sortKey 升序）返回')
+  }), [5000, 5001, 5002], 'returnsOfSale 必须按记账顺序（sortKey 升序）返回')
   assert.strictEqual((await roStore.returnsOfSale('missing')).length, 0)
   assert.strictEqual(recordsModule.SALE_RETURNS_MAX, 200)
 
@@ -1139,15 +1139,20 @@ function totalStock(skus, productId) {
   const slipA = slipLists.customers.find(function (item) { return item.name === '甲' })
   const slipB = slipLists.customers.find(function (item) { return item.name === '乙' })
 
-  // 同毫秒也要能分出先后（sortKey 靠 id 拿到全序）
+  // 造一对旧版同毫秒销售单，验证未改写的历史流水仍能按原时间还原送货单。
   await slipShop.call('addSale', {
     payType: 'credit', customerId: slipA.id,
     items: [{ productId: rice.id, qty: 20, unitPrice: 5 }]
   }, 1000)
-  await slipShop.call('addSale', {
+  const sameTimeWrite = await slipShop.call('addSale', {
     payType: 'credit', customerId: slipA.id,
     items: [{ productId: rice.id, qty: 10, unitPrice: 5 }]
   }, 1000)
+  const secondSale = sameTimeWrite.result.order
+  assert.strictEqual(secondSale.createdAt, 1001)
+  const oldSale = Object.assign({}, secondSale, { createdAt: 1000 })
+  const oldDoc = apply.toRecordDoc(oldSale, slipLists.bookId, slipShop.shopId)
+  slipShop.db.records[oldDoc._id] = oldDoc
   await slipShop.call('addPayment', { customerId: slipA.id, amount: 30 }, 1500)
   await slipShop.call('addSale', {
     payType: 'credit', customerId: slipA.id,

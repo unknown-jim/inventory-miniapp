@@ -62,5 +62,33 @@
   },
   "style": "v2",
   "lazyCodeLoading": "requiredComponents",
-  "sitemapLocation": "sitemap.json"
+  "sitemapLocation": "sitemap.json",
+  "subPackages": [
+    {
+      "root": "senior",
+      "pages": [
+        "index/index",
+        "products/products",
+        "product-detail/product-detail",
+        "low-stock/low-stock",
+        "purchase/purchase",
+        "sale/sale",
+        "records/records",
+        "record-edit/record-edit",
+        "sale-return/sale-return",
+        "convert/convert",
+        "adjust/adjust",
+        "stock-take/stock-take",
+        "product-edit/product-edit",
+        "categories/categories",
+        "category-edit/category-edit",
+        "customers/customers",
+        "customer-detail/customer-detail",
+        "customer-edit/customer-edit",
+        "shop/shop",
+        "members/members",
+        "display/display"
+      ]
+    }
+  ]
 }

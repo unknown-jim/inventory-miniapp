@@ -61,7 +61,10 @@ function memMatchesCommand(got, want) {
   if (want.__cmd === 'lte') return got <= want.value
   if (want.__cmd === 'gt') return got > want.value
   if (want.__cmd === 'gte') return got >= want.value
-  if (want.__cmd === 'in') return (want.value || []).indexOf(got) >= 0
+  if (want.__cmd === 'in') {
+    const values = Array.isArray(got) ? got : [got]
+    return values.some(function (value) { return want.value.indexOf(value) >= 0 })
+  }
   if (want.__cmd === 'and') {
     return (want.value || []).every(function (sub) {
       return memMatchesCommand(got, sub)
@@ -181,6 +184,8 @@ function MemoryDb(options) {
   this.ledgers = {}
   this.clears = {}
   this.records = {}
+  this.requests = {}
+  this.inventoryExtensionShops = []
   // 平台运营方白名单（platform_admins 的替身）。**不进 snapshot() / 事务**：
   // 它不参与事务，是事务外的只读白名单，运维动作的门直接读 db.getPlatformAdmin。
   this.platformAdmins = {}
@@ -206,12 +211,21 @@ MemoryDb.prototype.snapshot = function () {
     members: shallow(this.members),
     ledgers: shallow(this.ledgers),
     clears: shallow(this.clears),
-    records: shallow(this.records)
+    records: shallow(this.records),
+    requests: shallow(this.requests)
   }
 }
 
 MemoryDb.prototype.recordsCtx = function () {
   return memRecordsCtx(this.records)
+}
+
+MemoryDb.prototype.requestsCtx = function () {
+  return memRecordsCtx(this.requests)
+}
+
+MemoryDb.prototype.inventoryExtensionsEnabled = async function (shopId) {
+  return this.inventoryExtensionShops.indexOf(shopId) !== -1
 }
 
 MemoryDb.prototype.listMembersByOpenid = async function (openid) {
@@ -280,6 +294,15 @@ MemoryDb.prototype.runTransaction = async function (fn) {
     const snap = this.snapshot()
     const self = this
     const tx = {
+      inventoryExtensionsEnabled(shopId) {
+        return self.inventoryExtensionsEnabled(shopId)
+      },
+      async getReceipt(id) {
+        return snap.requests[id] ? clone(snap.requests[id]) : null
+      },
+      async putReceipt(id, receipt) {
+        snap.requests[id] = Object.assign({ _id: id }, clone(receipt))
+      },
       recordsCtx() {
         return memRecordsCtx(snap.records)
       },
@@ -341,6 +364,7 @@ MemoryDb.prototype.runTransaction = async function (fn) {
     this.ledgers = snap.ledgers
     this.clears = snap.clears
     this.records = snap.records
+    this.requests = snap.requests
     this._rev += 1
     return result
   }
@@ -376,13 +400,20 @@ function fetchSyncInto(store, need, loaded) {
     if (order) loaded.saleOrders.push(order)
   })
   need.purchases.forEach(function (key) {
-    store.latestPurchases(key.productId, key.skuId).forEach(function (record) {
+    store.latestPurchases(key.productId, key.skuId, key.before).forEach(function (record) {
       const known = loaded.latestPurchases.some(function (item) {
         return item.id === record.id
       })
       if (!known) loaded.latestPurchases.push(record)
     })
   })
+  if (need.stockHistory) {
+    const requested = new Set(need.stockHistory.products)
+    loaded.stockHistory = store.all().filter(function (record) {
+      return record.createdAt >= need.stockHistory.from && record.id !== need.stockHistory.id &&
+        inventory.recordLines(record).some(function (line) { return requested.has(line.productId) })
+    })
+  }
   need.saleReturns.forEach(function (saleId) {
     const known = loaded.saleReturns.some(function (item) {
       return String((inventory.recordLines(item)[0] || {}).saleOrderId || '') === saleId
@@ -452,11 +483,11 @@ MemoryBook.prototype.storeFor = function (bookId) {
       const record = byId(id)
       return record && record.type === 'out' ? record : null
     },
-    latestPurchases: function (productId, skuId) {
+    latestPurchases: function (productId, skuId, before) {
       return descending(rows().filter(function (doc) {
-        return doc.type === 'in'
-          && doc.productId === String(productId || '')
-          && doc.skuId === String(skuId || '')
+        return doc.type === 'in' && (!before || doc.sortKey < before) && inventory.recordLines(doc).some(function (line) {
+          return line.productId === productId && (line.skuId || '') === (skuId || '')
+        })
       })).slice(0, 2).map(function (doc) {
         return apply.fromRecordDoc(clone(doc))
       })
@@ -515,6 +546,10 @@ MemoryBook.prototype.mutate = function (action, payload, now) {
   const store = this.storeFor(this.ledger.bookId)
   let mutationPayload = payload || {}
   const loaded = prepareSync(store, action, mutationPayload)
+  if (apply.needsRecordClock(this.ledger, action)) {
+    const latest = store.all()[0]
+    loaded.latestRecordAt = latest ? latest.createdAt : 0
+  }
   if (action === 'restoreCleared') {
     const meta = apply.latestClearMeta(this.ledger)
     mutationPayload = Object.assign({}, mutationPayload, {

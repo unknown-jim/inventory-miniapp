@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "进货入库",
+  "usingComponents": {
+    "ledger-error": "/senior/components/ledger-error/index",
+    "page-loading": "/components/page-loading/index",
+    "purchase-lines": "/components/purchase-lines/index",
+    "book-review": "/senior/components/book-review/index"
+  }
+}

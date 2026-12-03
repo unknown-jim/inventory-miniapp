@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "成员名单",
+  "usingComponents": {
+    "action-receipt": "/senior/components/action-receipt/index",
+    "page-loading": "/components/page-loading/index",
+    "confirm-dialog": "/components/confirm-dialog/index"
+  }
+}

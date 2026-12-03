@@ -34,6 +34,7 @@ App({
     selectedCustomerId: '',
     pendingInventoryFilter: '',
     pendingRecordType: '',
+    pendingRecordProduct: null,
     cloudInit: null
   },
   onLaunch() {
@@ -75,6 +76,14 @@ App({
   // 「带着筛选进 tab 页」的入口只能走这里。取一次就清掉，不留残留状态。
   setPendingRecordType(type) {
     this.globalData.pendingRecordType = type || ''
+  },
+  setPendingRecordProduct(product) {
+    this.globalData.pendingRecordProduct = product || null
+  },
+  consumePendingRecordProduct() {
+    const product = this.globalData.pendingRecordProduct
+    this.globalData.pendingRecordProduct = null
+    return product
   },
   consumePendingRecordType() {
     const type = this.globalData.pendingRecordType

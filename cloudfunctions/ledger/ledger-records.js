@@ -20,6 +20,7 @@ const inventory = require('./inventory')
 //   4  bookId ASC, saleOrderId ASC, sortKey ASC                 -> 查一张销售单的退货（整体重算用）
 //   5  bookId ASC, type ASC, productId ASC, skuId ASC, sortKey DESC -> latestPurchases
 //   6  shopId ASC                                               -> purgeByShop（删店之后清孤儿流水，2b-3）
+//   7  bookId ASC, stockKeys ASC, sortKey DESC                  -> 进货任一行、受影响商品的后续库存流水
 //
 // **时间段筛选（2b-4）一条索引都不用加。** `[from, to)` 落在 sortKey 上，而
 // sortKey 已经是 #1 / #2 / #3 的**最后一维**，所以「加时间段」= 给这三条索引
@@ -155,14 +156,54 @@ function recordStore(ctx, bookId, shopId) {
     return record
   }
 
-  async function latestPurchases(productId, skuId) {
-    const res = await col.where({
-      bookId: book,
-      type: 'in',
-      productId: String(productId || ''),
-      skuId: String(skuId || '')
-    }).orderBy('sortKey', 'desc').limit(LATEST_PURCHASE_KEEP).get()
-    return docsOf(res).map(apply.fromRecordDoc)
+  async function latestPurchases(productId, skuId, before) {
+    const pid = String(productId || '')
+    const sid = String(skuId || '')
+    const upper = before ? { sortKey: _.lt(before) } : {}
+    const legacy = await col.where(Object.assign({ bookId: book, type: 'in', productId: pid, skuId: sid }, upper))
+      .orderBy('sortKey', 'desc').limit(LATEST_PURCHASE_KEEP).get()
+    const current = await col.where(Object.assign({ bookId: book, stockKeys: _.in([JSON.stringify([pid, sid])]) }, upper))
+      .orderBy('sortKey', 'desc').limit(LATEST_PURCHASE_KEEP).get()
+    const matches = new Map()
+    docsOf(legacy).concat(docsOf(current)).forEach(function (doc) { matches.set(doc.sortKey, doc) })
+    return Array.from(matches.keys()).sort().reverse().slice(0, LATEST_PURCHASE_KEEP)
+      .map(function (key) { return apply.fromRecordDoc(matches.get(key)) })
+  }
+
+  // #7 bookId ASC, stockKeys ASC, sortKey DESC。库存快照和这个投影同版开始写；
+  // 只重放目标商品自目标流水之后的变动，同一张单命中多个商品也只读进工作集一次。
+  async function stockHistory(request) {
+    const lower = apply.makeSortKey(request.from, request.id)
+    const records = new Map()
+    const products = Array.from(new Set(request.products))
+    for (let i = 0; i < products.length; i++) {
+      const stockKey = JSON.stringify([products[i]])
+      let cursor = ''
+      do {
+        const range = cursor ? _.gt(lower).and(_.lt(cursor)) : _.gt(lower)
+        const result = await col.where({ bookId: book, stockKeys: _.in([stockKey]), sortKey: range })
+          .orderBy('sortKey', 'desc').limit(PAGE_LIMIT).get()
+        const docs = docsOf(result)
+        docs.forEach(function (doc) { records.set(doc.id, apply.fromRecordDoc(doc)) })
+        cursor = docs.length === PAGE_LIMIT ? docs[docs.length - 1].sortKey : ''
+      } while (cursor)
+    }
+    // 早期单据没有 stockKeys。只有更正老单、且后续确有新版存货记录时才需走旧索引分页，
+    // 补齐两种记录格式并存期间的销售、调整与退货。这些记录决定转格前格子里有几件。
+    if (request.legacy && records.size) {
+      let cursor = ''
+      do {
+        const got = await page({ from: request.from, cursor: cursor, limit: PAGE_LIMIT })
+        got.records.forEach(function (record) {
+          if (apply.makeSortKey(record.createdAt, record.id) > lower &&
+            record.lines && record.lines.some(function (line) { return products.indexOf(line.productId) >= 0 })) {
+            records.set(record.id, record)
+          }
+        })
+        cursor = got.hasMore ? got.cursor : ''
+      } while (cursor)
+    }
+    return Array.from(records.values())
   }
 
   // 一张销售单名下的全部退货单，按记账顺序（sortKey 升序）返回，给整体重算用
@@ -326,6 +367,7 @@ function recordStore(ctx, bookId, shopId) {
     byId: byId,
     saleOrder: saleOrder,
     latestPurchases: latestPurchases,
+    stockHistory: stockHistory,
     returnsOfSale: returnsOfSale,
     page: page,
     pageDocs: pageDocs,

@@ -1,0 +1,61 @@
+
+<view class="page senior-page" style="height: calc(100vh - {{kbPx}}px);">
+  <page-loading wx:if="{{pageLoading}}" />
+  <ledger-error wx:elif="{{loadErrorText}}" title="{{loadErrorTitle}}" detail="{{loadErrorText}}"
+    retryable="{{loadErrorRetry}}" bind:retry="reload" />
+  <block wx:else>
+    <view class="senior-title">盘点 {{productName}}</view>
+    <view class="take-hint muted js-take-hint">填写货架上的实际件数，只需填写有差异的规格。</view>
+    <scroll-view
+      class="take-list"
+      scroll-y
+      scroll-with-animation
+      scroll-into-view="{{scrollIntoId}}"
+    >
+      <view class="take-inner">
+        <view wx:if="{{rows.length}}" class="card take-card">
+          <view
+            class="take-row js-take-row {{item.changed ? 'take-row-diff' : ''}}"
+            wx:for="{{rows}}"
+            wx:key="key"
+            id="take-row-{{index}}"
+          >
+            <view wx:if="{{item.blank}}" class="blank-dot-wrap">
+              <view class="blank-dot"></view>
+            </view>
+            <text class="take-name js-take-name {{item.blank ? 'take-name-blank' : ''}}">{{item.label}}</text>
+            <text class="take-book js-take-book">{{item.bookText}}</text>
+            <view class="take-entry"><text>实点件数</text>
+            <input
+              aria-label="{{item.label}} 实点件数" placeholder="填写件数" class="take-qty js-take-qty"
+              type="digit"
+              value="{{item.input}}"
+              data-index="{{index}}"
+              adjust-position="{{false}}"
+              bindinput="onQtyInput"
+              bindfocus="onQtyFocus"
+            />
+            </view>
+            <text class="take-diff js-take-diff">{{item.diffText}}</text>
+          </view>
+        </view>
+        <view wx:else class="card empty">
+          <view class="empty-title">这个商品没有可盘的规格</view>
+          <view class="muted">先到商品编辑里加上规格，再回来盘。</view>
+        </view>
+      </view>
+    </scroll-view>
+    <view class="take-cta {{kbPx ? 'take-cta-kb' : ''}}">
+      <view class="take-cta-row">
+        <button class="take-exit js-take-exit" bindtap="exit">退出</button>
+        <button
+          class="btn-primary take-submit js-take-submit"
+          bindtap="submit"
+          disabled="{{!diffCount || submitting}}"
+        >核对 {{diffCount}} 处差异</button>
+      </view>
+    </view>
+  </block>
+</view>
+<confirm-dialog id="confirmDialog" large="{{true}}" />
+<book-review id="book-review" />

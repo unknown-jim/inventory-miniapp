@@ -5,6 +5,12 @@
      三个入口：客户列表右上角 ＋（无参 = 新增）、销售 / 流水详情的「＋ 新增客户」
      （?select=1，存完回选）、客户详情的「编辑客户资料」（?id=）。 -->
 <view class="page">
+  <view wx:if="{{loadErrorText}}" class="card">
+    <view>{{loadErrorText}}</view>
+    <button wx:if="{{loadErrorRetry}}" class="btn-ghost" bindtap="onShow">重试</button>
+  </view>
+  <view wx:elif="{{!formLoaded}}" class="card">正在加载客户资料…</view>
+  <block wx:else>
   <view class="accent-hairline"></view>
   <!-- 稿 card/基础信息 4:1120：四组「label + 输入框」，label 13px neutral/500 -->
   <view class="card accent-subtle">
@@ -80,8 +86,9 @@
         class="btn-primary js-edit-save"
         bindtap="save"
         disabled="{{!canSave || saving}}"
-      >保存</button>
+      >{{saving ? '保存中…' : '保存'}}</button>
     </view>
   </view>
+  </block>
 </view>
 <confirm-dialog id="confirmDialog" />

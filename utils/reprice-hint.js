@@ -13,22 +13,6 @@ const util = require('./util')
 // 改前多少、改后多少、差多少、差额怎么补。只提醒「请自己核对一下」等于没说。
 // 改实收、改数量、改没退过货的行都不产生这件事，不弹。
 
-// 一张销售单名下**全部**退货单的现金退款额之和。
-//
-// recomputeSaleReturns 把它按记账顺序拆成每张退货单的 paidAmount，拆分不变量
-// Σ(r_i − c_i) == min(D, Σr_i) 决定了总和只有一个值：
-//     Σc = max(0, Σ退货货值 − 欠款基准 D)，D = 应收 − 实收
-// 所以这里不必加载退货单也能算出总额 —— 详情页本来也只 fetch 这一张销售单。
-//
-// 老退货单还没 materialize paidAmount 时（读的时候按 payType 回推），账上此刻
-// 显示的可能不是这个数；但保存时 recomputeSaleReturns 正会把它拨到这个数，
-// 所以「改完会变成多少」这半句仍然成立。
-function cashRefundOf(amount, settled, returnedAmount) {
-  const debt = inventory.round2(inventory.round2(amount) - inventory.round2(settled))
-  const cash = inventory.round2(inventory.round2(returnedAmount) - debt)
-  return cash > 0 ? cash : 0
-}
-
 // 进入编辑**之前**的销售单快照。必须在改之前建：页面上的行会被改掉，这里要的
 // 是改之前的样子。returnedAmount 缺失的是老流水，按 returnedQty × 当时单价回推，
 // 和数据层（returnedAmountOfSale）同一条兜底口径。
@@ -58,6 +42,7 @@ function savedSaleOf(record) {
   return {
     amount: inventory.round2(inventory.toNumber(record && record.amount)),
     settled: inventory.settledAmount(record),
+    prepayUsed: inventory.toNumber(record && record.prepayUsed),
     returnedAmount: returnedAmount,
     lines: lines
   }
@@ -76,16 +61,13 @@ function savedSaleOf(record) {
 // 保存之后账上的退款现金。newReturned 由构造是准的：repriceSaleReturns 会把这张
 // 销售单名下**每一条**匹配的退货行都拨到销售行当前单价，所以落库的 Σ退货额
 // 就是「已退件数 × 现价」（小数件数下逐张 round2 最多差 1 分，见下方）。
-function cashAfterOf(nextAmount, paidAmount, savedSettled, newReturned) {
-  const paid = (paidAmount == null || String(paidAmount).trim() === '')
-    ? savedSettled : inventory.round2(paidAmount)
-  return cashRefundOf(nextAmount,
-    inventory.settledAmount({ amount: nextAmount, paidAmount: paid }), newReturned)
+function cashAfterOf(nextAmount, paidAmount, saved, newReturned) {
+  const paid = paidAmount == null || String(paidAmount).trim() === '' ? saved.settled : inventory.round2(paidAmount)
+  const used = Math.min(nextAmount, saved.prepayUsed || 0)
+  return inventory.returnCashRefund({amount:nextAmount, paidAmount:Math.min(nextAmount - used, paid), prepayUsed:used}, newReturned, 0).cash
 }
 
-function cashHint(saved, oldReturned, newReturned, nextAmount, paidAmount) {
-  const before = cashRefundOf(saved.amount, saved.settled, oldReturned)
-  const after = cashAfterOf(nextAmount, paidAmount, saved.settled, newReturned)
+function cashHint(before, after) {
   const diff = inventory.round2(before - after)
   if (diff === 0) return '销售额、毛利、欠款跟着变，账上的退款现金不变。'
   const moved = '账上的退款现金 ¥' + util.money(before) + ' → ¥' + util.money(after)
@@ -109,7 +91,8 @@ function cashHint(saved, oldReturned, newReturned, nextAmount, paidAmount) {
 //      差值恒为 0。所以它得靠 savedSaleOf 打的 returnedAmountMissing 标记单独兜。
 //      保存一样会动钱：同单退货行被拨到现价、returnedAmount 落成 Σ退货额，
 //      而账上此刻显示的那个回推值本来就不一定等于当初真退的货值。
-function repriceHint(saved, lines, paidAmount) {
+function repriceReview(saved, lines, paidAmount) {
+  const impactLines = []
   const snapshot = saved || {}
   const before = snapshot.lines || {}
   let changed = false
@@ -133,37 +116,50 @@ function repriceHint(saved, lines, paidAmount) {
     // 详情页只 fetch 这一张销售单，不为 1 分再拉一次退货单。
     newReturned = inventory.round2(newReturned
       + inventory.round2(prev.returnedQty * unitPrice))
-    if (unitPrice !== prev.unitPrice) changed = true
+    if (unitPrice !== prev.unitPrice) {
+      changed = true
+      const product = [item.productName, item.specText].filter(Boolean).join(' ')
+      impactLines.push(product + '单价 ¥' + util.money(prev.unitPrice) + ' → ¥' + util.money(unitPrice))
+    }
     if (prev.returnedAmountMissing) missing = true
     // 容差 1 分：小数件数下 returnedAmount（逐张 round2 累加）和
     // round2(合计 × 单价) 本来就可能差半分，不能把它当成两套价。
     if (Math.abs(inventory.round2(prev.returnedAmount
       - inventory.round2(prev.returnedQty * prev.unitPrice))) > 0.01) mixed = true
   })
-  if (!changed && !mixed && !missing) return ''
-  if (changed) {
-    return '这张单退过 ' + qty + ' 件，退货额按新价从 ¥' + util.money(oldReturned)
-      + ' 重算成 ¥' + util.money(newReturned) + '。'
-      + cashHint(snapshot, oldReturned, newReturned, nextAmount, paidAmount)
-  }
-  // 缺 returnedAmount 时**不能**套用上面那套「改前 → 改后」的说法：改前那一头
-  // 账上压根没记，页面拿到的只是按现价回推的估值，而这张单只 fetch 了它自己、
-  // 看不到那几张退货单的实际金额。所以这里只说保存后的两个准数（Σ退货额由构造
-  // 等于「已退件数 × 现价」，退款现金跟着它现算），改前那一头如实说看不出来 ——
-  // 报一个可能是错的「改前 ¥X」比不报更糟。
+  if (!changed && !mixed && !missing) return null
+  const afterCash = cashAfterOf(nextAmount, paidAmount, snapshot, newReturned)
+  let note
+  let message
   if (missing) {
-    return '这张单退过 ' + qty + ' 件，账上没记当时的退货金额（老单据）。保存会按现在的价'
-      + '把退货额记成 ¥' + util.money(newReturned) + '、账上的退款现金记成 ¥'
-      + util.money(cashAfterOf(nextAmount, paidAmount, snapshot.settled, newReturned))
+    note = '保存后账上的退款现金为 ¥' + util.money(afterCash) + '。老单据缺少当时的退款金额。'
+    message = '这张单退过 ' + qty + ' 件，账上没记当时的退货金额（老单据）。保存会按现在的价'
+      + '把退货额记成 ¥' + util.money(newReturned) + '、账上的退款现金记成 ¥' + util.money(afterCash)
       + '；当初那几张退货单开的是什么价、真退出去多少现金，这张单上看不出来。'
+  } else {
+    const beforeCash = inventory.returnCashRefund({amount:snapshot.amount, paidAmount:snapshot.settled,
+      prepayUsed:snapshot.prepayUsed}, oldReturned, 0).cash
+    const impact = cashHint(beforeCash, afterCash)
+    note = beforeCash === afterCash
+      ? '当时的现金退款 ¥' + util.money(beforeCash) + ' 不会改变。'
+      : impact
+    message = changed
+      ? '这张单退过 ' + qty + ' 件，退货额按新价从 ¥' + util.money(oldReturned) + ' 重算成 ¥' + util.money(newReturned) + '。' + impact
+      : '这张单退过 ' + qty + ' 件，退货行挂着旧单价（历史遗留，不是这次改的）。保存会按现在的价补齐：¥'
+        + util.money(oldReturned) + ' → ¥' + util.money(newReturned) + '。' + impact
+    impactLines.push('原退货金额 ¥' + util.money(oldReturned))
   }
-  return '这张单退过 ' + qty + ' 件，退货行挂着旧单价（历史遗留，不是这次改的）。'
-    + '保存会按现在的价补齐：¥' + util.money(oldReturned)
-    + ' → ¥' + util.money(newReturned) + '。'
-    + cashHint(snapshot, oldReturned, newReturned, nextAmount, paidAmount)
+  impactLines.push('改后退货金额 ¥' + util.money(newReturned))
+  return { impactLines: impactLines, note: note, message: message }
+}
+
+function repriceHint(saved, lines, paidAmount) {
+  const review = repriceReview(saved, lines, paidAmount)
+  return review ? review.message : ''
 }
 
 module.exports = {
   savedSaleOf: savedSaleOf,
+  repriceReview: repriceReview,
   repriceHint: repriceHint
 }

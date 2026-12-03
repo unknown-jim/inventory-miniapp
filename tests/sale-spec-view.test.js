@@ -182,7 +182,7 @@ assert.strictEqual(
   0
 )
 
-const saleJs = fs.readFileSync(path.join(__dirname, '../pages/sale/sale.js'), 'utf8')
+const saleJs = require('./read-page-source')(path.join(__dirname, '../pages/sale/sale.js'))
 ;['addCart', 'removeCart', 'submit'].forEach(function (name) {
   const body = pageMethod(saleJs, name)
   assert.ok(body.indexOf('stockPatch') >= 0, name + ' should refresh size chips via stockPatch')

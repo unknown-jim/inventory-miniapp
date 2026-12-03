@@ -45,6 +45,7 @@ const KICKED = {
 // ---------------------------------------------------------------------------
 function baseStore(extra) {
   const stub = {
+    readyOrFailure: function () { return Promise.resolve(null) },
     isReady: function () { return false },
     getProducts: function () { return [] },
     getSkus: function () { return [] },
@@ -52,9 +53,14 @@ function baseStore(extra) {
     getCategories: function () { return [] },
     getCustomer: function () { return null },
     getProduct: function () { return null },
+    getStatus: function () { return { configured: true, shopId: 'test-shop' } },
     getShopName: function () { return '测试店' },
+    getShopId: function () { return 'test-shop' },
+    getBookKey: function () { return 'test-book' },
     getRecent: function () { return [] },
     getTotals: function () { return {} },
+    getAggregatesStale: function () { return false },
+    getRecordSummary: function () { return Promise.resolve({ complete: false }) },
     whoami: function () { return Promise.resolve('me-openid') },
     listMembers: function () { return Promise.resolve({ members: [], role: 'owner' }) },
     listRecords: function () { return Promise.resolve({ records: [], cursor: '' }) },
@@ -88,9 +94,9 @@ function stubWx() {
   }
 }
 
-function loadPage(name, stub) {
+function loadPage(name, stub, section = 'pages') {
   const storePath = require.resolve('../utils/store')
-  const modPath = require.resolve('../pages/' + name + '/' + name + '.js')
+  const modPath = require.resolve('../' + section + '/' + name + '/' + name + '.js')
   const prevStore = require.cache[storePath]
   const prevPage = global.Page
   const prevGetApp = global.getApp
@@ -103,6 +109,7 @@ function loadPage(name, stub) {
       globalData: {},
       consumeSelectedProduct: function () { return '' },
       consumeSelectedCustomer: function () { return '' },
+      consumePendingRecordType: function () { return '' },
       consumePendingInventoryFilter: function () { return '' }
     }
   }
@@ -133,6 +140,7 @@ function runOnShow(page, fn) {
       globalData: {},
       consumeSelectedProduct: function () { return '' },
       consumeSelectedCustomer: function () { return '' },
+      consumePendingRecordType: function () { return '' },
       consumePendingInventoryFilter: function () { return '' }
     }
   }
@@ -306,6 +314,172 @@ function assertPermanentStaysAnchored() {
   return Promise.resolve()
 }
 
+function held() {
+  let resolve
+  const promise = new Promise(done => { resolve = done })
+  return { promise, resolve }
+}
+
+async function assertMemberReadsStayWithTheirShop() {
+  let shop = 'A'
+  const members = [{ openid: 'staff', role: 'staff', displayName: '旧店店员' }]
+  const response = { role: 'owner', members }
+  const stub = baseStore({ getShopId: () => shop })
+  const page = loadPage('members', stub)
+  stub.whoami = async () => { throw new Error('network') }
+  await runOnShow(page)
+  assert(page.data.loadErrorRetry && page.data.loadErrorText)
+  stub.whoami = async () => 'owner'
+  stub.listMembers = async () => response
+  await runOnShow(page)
+  assert(page.data.isOwner && page.data.members.length === 1)
+  const staff = { currentTarget: { dataset: { openid: 'staff' } }, detail: { value: '正在改称呼' } }
+  page.startEditName(staff)
+  page.onEditName(staff)
+  await runOnShow(page)
+  assert(page.data.members[0].editing)
+  assert.strictEqual(page.data.members[0].editName, '正在改称呼')
+
+  const dialog = held()
+  page.selectComponent = () => ({ open: () => dialog.promise, close() {} })
+  const removed = []
+  stub.removeMember = async id => { removed.push(id) }
+  const pendingRemoval = page.removeMember({ currentTarget: { dataset: { openid: 'staff' } } })
+  page.setData({ newOpenid: '旧店草稿' })
+  const oldRead = held()
+  stub.listMembers = () => oldRead.promise
+  const old = page.onShow()
+  await new Promise(done => setImmediate(done))
+  shop = 'B'
+  stub.listMembers = async () => { throw new Error('network') }
+  await page.onShow()
+  dialog.resolve({ confirm: true })
+  oldRead.resolve(response)
+  await Promise.all([pendingRemoval, old])
+  assert.strictEqual(page.data.newOpenid, '')
+  assert.strictEqual(page.data.isOwner, false)
+  assert.deepStrictEqual(page.data.members, [])
+  assert(page.data.loadErrorRetry)
+  assert.deepStrictEqual(removed, [])
+}
+
+async function assertMemberConfirmationClosesOnResume() {
+  const removed = []
+  const page = loadPage('members', baseStore({
+    listMembers: async () => ({ role: 'owner', members: [{ openid: 'staff', role: 'staff' }] }),
+    removeMember: async id => { removed.push(id) }
+  }))
+  let open = null
+  const dialog = {
+    open() { open = held(); return open.promise },
+    close() { if (open) open.resolve({ confirm: false }); open = null }
+  }
+  page.selectComponent = () => dialog
+  const staff = { currentTarget: { dataset: { openid: 'staff' } } }
+  await runOnShow(page, async () => {
+    await page.onShow()
+    const pending = page.removeMember(staff)
+    assert(open, '移出确认已打开')
+    const resuming = page.onShow()
+    assert.strictEqual(open, null, '重新核验权限时应立即收起旧移出确认')
+    await Promise.all([pending, resuming])
+    const cancelled = page.removeMember(staff)
+    dialog.close()
+    await cancelled
+    assert.deepStrictEqual(removed, [])
+    const confirmed = page.removeMember(staff)
+    open.resolve({ confirm: true })
+    await confirmed
+    assert.deepStrictEqual(removed, ['staff'])
+  })
+}
+
+async function assertRecordFailuresAndLateReplies() {
+  let book = 'A'
+  const stub = baseStore({ getBookKey: () => book })
+  const page = loadPage('records', stub)
+  page.onLoad({ type: 'out' })
+  assert.strictEqual(page.data.activeTypeLabel, '销售')
+  stub.listRecords = async () => { throw new Error('network') }
+  await runOnShow(page)
+  assert(!page.data.loaded && page.data.loadErrorRetry && page.data.loadErrorText)
+
+  const summary = held()
+  stub.getRecordSummary = () => summary.promise
+  stub.listRecords = async () => ({ records: [{ id: 'first', type: 'in' }], cursor: 'cursor', hasMore: true })
+  await runOnShow(page, () => page.retryList())
+  assert.deepStrictEqual(page.data.list.map(r => r.id), ['first'])
+  assert.strictEqual(page.data.loadErrorText, '')
+  stub.getTotals = () => ({ salesAmount: 500 })
+  await page.applyWindow('all')
+  summary.resolve({ complete: true, totals: { salesAmount: 5 } })
+  await new Promise(done => setImmediate(done))
+  assert.strictEqual(page.data.salesText, '¥500.00')
+
+  stub.listRecords = async () => { throw new Error('network') }
+  await page.onLoadMore()
+  assert.strictEqual(page.data.cursor, 'cursor')
+  assert.deepStrictEqual(page.data.list.map(r => r.id), ['first'])
+  assert(page.data.loaded && page.data.loadErrorRetry)
+  stub.listRecords = async opts => {
+    assert.strictEqual(opts.cursor, 'cursor')
+    return { records: [{ id: 'second', type: 'in' }], hasMore: true, cursor: 'next' }
+  }
+  await page.retryList()
+  assert.deepStrictEqual(page.data.list.map(r => r.id), ['first', 'second'])
+  const oldPage = held()
+  stub.listRecords = () => oldPage.promise
+  const loading = page.onLoadMore()
+  const delayedReady = held()
+  stub.readyOrFailure = () => delayedReady.promise
+  book = 'B'
+  const reenter = runOnShow(page)
+  await Promise.resolve()
+  assert.deepStrictEqual(page.data.list, [])
+  assert.strictEqual(page.data.salesText, '—')
+  oldPage.resolve({ records: [{ id: 'late', type: 'in' }], hasMore: false })
+  await loading
+  delayedReady.resolve(KICKED)
+  await reenter
+  assert.deepStrictEqual(page.data.list, [])
+  assert.strictEqual(page.data.loadErrorText, KICKED.text)
+  assert.strictEqual(page.data.loadErrorRetry, false)
+}
+
+async function assertSearchByPrintedNumber() {
+  const createdAt = new Date(2026, 11, 1, 12).getTime()
+  const sale = { id: 'opaque-id-ab12', type: 'out', createdAt, customerName: '张姐' }
+  const purchase = { id: 'opaque-id-cd34', type: 'in', createdAt }
+  const returned = { id: 'opaque-id-ef56', type: 'return', createdAt }
+  for (const section of ['pages', 'senior']) {
+    let reads = 0
+    const page = loadPage('records', baseStore({
+      listRecords: async ({ cursor }) => {
+        reads++
+        return cursor
+          ? { records: [returned], hasMore: false }
+          : { records: [sale, purchase], hasMore: true, cursor: 'next' }
+      }
+    }), section)
+    await runOnShow(page)
+    function search(value) {
+      page.onSearch({ detail: { value } })
+      return page.data.visibleList.map(row => row.id)
+    }
+    assert.deepStrictEqual(search('S20261201-AB12'), [sale.id], section + ' 销售详情单号')
+    assert.deepStrictEqual(search('sh20261201-ab12'), [sale.id], section + ' 送货单号')
+    assert.deepStrictEqual(search('CK20261201-AB12'), [sale.id], section + ' 选原销售单显示的出库单号')
+    assert.deepStrictEqual(search(' rk20261201-cd34 '), [purchase.id])
+    assert.deepStrictEqual(search('张姐'), [sale.id])
+    assert.deepStrictEqual(search(sale.id), [sale.id])
+    assert.deepStrictEqual(search('TH20261201-EF56'), [])
+    assert.strictEqual(reads, 1, '搜索仅检查已加载流水')
+    await page.onLoadMore()
+    assert.deepStrictEqual(page.data.visibleList.map(row => row.id), [returned.id])
+    assert.deepStrictEqual(search(''), [sale.id, purchase.id, returned.id])
+  }
+}
+
 // ---------------------------------------------------------------------------
 let chain = Promise.resolve()
 PAGES.forEach(function (name) {
@@ -316,6 +490,10 @@ PAGES.forEach(function (name) {
     .then(function () { return assertReloadReruns(name) })
 })
 chain
+  .then(assertMemberReadsStayWithTheirShop)
+  .then(assertMemberConfirmationClosesOnResume)
+  .then(assertRecordFailuresAndLateReplies)
+  .then(assertSearchByPrintedNumber)
   .then(assertSaleReturnSplitsTwoClasses)
   .then(assertPermanentStaysAnchored)
   .then(function () {

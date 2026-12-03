@@ -34,7 +34,7 @@
 - 页面 JSON 只声明本页真正用到的组件。
 - 非首屏重组件才配 `componentPlaceholder`；首屏立刻展示的组件不要配。`page-loading` 是首屏，不要配占位。
 - 不要为了用时注入去硬拆页面。共用 WXML/WXSS 片段改成组件，是为了让代码质量扫描能看见依赖。
-- tabBar 页面必须留在主包。
+- 四个原生 tabBar 页面留在主包。大字版业务页在普通分包 `senior/`，使用 `page senior-page` 根类和 [docs/ui-scale.md](docs/ui-scale.md) 的大字尺寸。
 - `lazyloadPlaceholderEnable` 只用于调试占位态，日常保持 `false`。
 - 不要只把约定写进 `.cursor/rules/`；有新约定就更新 `docs/`，并在本文件补上入口。
 
@@ -66,7 +66,7 @@
 
 ### 云开发
 
-- 业务库只允许云函数 `ledger` 读写。小程序禁止 `wx.cloud.database()` 访问 `shops` / `members` / `ledgers` / `ledger_records` / `ledger_clears` / `platform_admins` / `platform_config`。
+- 业务库只允许云函数 `ledger` 读写。小程序禁止 `wx.cloud.database()` 访问 `shops` / `members` / `ledgers` / `ledger_records` / `ledger_clears` / `platform_admins` / `platform_config` / `ledger_requests`。库存扩展的测试店开关及提交回执见 [docs/cloud-ledger.md](docs/cloud-ledger.md#大字版体验店与库存扩展)。
 - `utils/cloud-config.js` 必须有明确的环境 ID 才记账；填开发者工具「云开发」里的 ID，不要填腾讯云控制台另一套环境，也不要依赖「第一个云环境」。
 - 部署 `ledger` 用微信云托管 CLI；密钥只放环境变量 `WXCLOUD_PRIVATE_KEY`，步骤见 [`.cursor/skills/wxcloud-cli/SKILL.md`](.cursor/skills/wxcloud-cli/SKILL.md)。不要用腾讯云账号的 `tcb` 管微信侧环境。`ledger_records` 的索引用 `node scripts/wxcloud-ensure-indexes.js` 建；业务表权限用 `node scripts/wxcloud-ensure-acl.js` 设成 `ADMINONLY`。**表清单只有一份**：`wxcloud-ensure-acl.js` 的 `COLLECTIONS`，部署脚本的建表清单直接取它，不要另抄。都不要在控制台手点。
 - 改 `utils/inventory.js` 或 `utils/ledger-apply.js` 后运行 `npm run sync:ledger-inventory`，保持云函数副本一致。

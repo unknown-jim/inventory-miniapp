@@ -1,0 +1,63 @@
+<view class="page senior-page">
+  <page-loading wx:if="{{pageLoading}}" />
+  <ledger-error wx:elif="{{loadError}}" title="{{loadError.title}}" detail="{{loadError.text}}"
+    retryable="{{loadError.retryable}}" bind:retry="onShow" />
+  <block wx:else>
+  <view class="accent-hairline"></view>
+  <view class="card">
+    <view class="field">
+      <view class="field-label">商品</view>
+      <view class="field-input readonly js-adjust-product">{{productName}}</view>
+    </view>
+    <view class="field">
+      <view class="field-label">当前件数</view>
+      <view class="field-input readonly js-adjust-stock">{{stockText}}</view>
+    </view>
+    <view class="muted tip">只改这一个格子的件数，不是整单盘点。</view>
+    <view class="muted tip">{{hintText}}</view>
+    <view class="muted tip" wx:if="{{blankProcess}}">待加工和现货要分开调，各改各的格。</view>
+    <view class="spec-block" wx:if="{{hasSpecs}}">
+      <view class="field">
+        <view class="field-label">调整哪一格</view>
+        <view class="chips">
+          <view aria-role="button" class="chip {{item.on ? 'on' : ''}}"
+            wx:for="{{cellOptions}}"
+            wx:key="id"
+            data-id="{{item.id}}"
+            bindtap="pickCell"
+          >{{item.specText}} {{item.stock}}</view>
+        </view>
+      </view>
+    </view>
+    <view class="field">
+      <view class="field-label">方向</view>
+      <view class="seg">
+        <view aria-role="button" class="seg-item {{direction === 'in' ? 'on' : ''}}" data-direction="in" bindtap="setDirection">入库</view>
+        <view aria-role="button" class="seg-item js-adjust-out {{direction === 'out' ? 'on' : ''}}" data-direction="out" bindtap="setDirection">出库</view>
+      </view>
+    </view>
+    <view class="field">
+      <view class="field-label">原因</view>
+      <view class="chips">
+        <view aria-role="button" class="chip {{item.on ? 'on' : ''}}"
+          wx:for="{{reasonOptions}}"
+          wx:key="value"
+          data-value="{{item.value}}"
+          bindtap="pickReason"
+        >{{item.label}}</view>
+      </view>
+    </view>
+    <view class="field">
+      <view class="field-label">{{direction === 'in' ? '本次增加件数' : '本次减少件数'}}</view>
+      <input class="field-input js-adjust-qty" aria-label="{{direction === 'in' ? '本次增加件数' : '本次减少件数'}}" type="digit" data-field="qty" value="{{qty}}" bindinput="onField" placeholder="0" />
+      <view wx:if="{{stockPreview}}" class="muted tip js-adjust-preview" aria-live="polite">{{stockPreview}}</view>
+    </view>
+    <view class="field last">
+      <view class="field-label">备注</view>
+      <input class="field-input" data-field="remark" value="{{remark}}" bindinput="onField" placeholder="{{remarkPlaceholder}}" />
+    </view>
+  </view>
+  <button class="btn-primary save-btn js-adjust-submit" disabled="{{submitting}}" bindtap="submit">核对库存调整</button>
+  </block>
+</view>
+<book-review id="book-review" />

@@ -1,0 +1,37 @@
+<view class="page senior-page desk">
+  <view class="desk-name">{{shopName || '大字版工作台'}}</view>
+  <view class="desk-date">{{dateText}}</view>
+  <view wx:if="{{pageLoading}}" class="card">正在读取账本…</view>
+  <block wx:elif="{{blocked}}">
+    <state-blocking kind="{{blockedKind}}" title="{{blockedTitle}}" body="{{blockedMessage}}" action="{{blockedAction}}" bindaction="goShop" />
+    <button class="desk-link" bindtap="goShop">店铺与成员</button>
+  </block>
+  <block wx:else>
+    <view class="receipt" aria-label="今日实收 {{receivedText}}">
+      <view class="receipt-label">今日实收</view>
+      <view class="receipt-amount {{receivedClass}}">{{receivedText}}</view>
+    </view>
+    <view wx:if="{{!todayAvailable || aggregatesStale}}" class="muted">汇总暂时无法核对，请查看单笔流水。</view>
+    <block wx:if="{{isEmpty}}">
+      <view class="desk-heading">开始记账</view>
+      <button class="desk-link" bindtap="goAddProduct">新增第一件商品</button>
+      <button class="desk-link" bindtap="seedDemo">填充示例数据</button>
+    </block>
+    <view class="desk-heading">记一笔</view>
+    <view class="desk-grid">
+      <button class="desk-tile" data-task="sale" bindtap="startTask"><view class="rs-icon rs-icon-sale"></view>卖货开单</button>
+      <button class="desk-tile" data-task="purchase" bindtap="startTask"><view class="rs-icon rs-icon-purchase"></view>进货入库</button>
+      <button class="desk-tile" data-task="pay" bindtap="startTask"><view class="rs-icon rs-icon-pay"></view>收客户的钱</button>
+      <button class="desk-tile" data-task="return" bindtap="startTask"><view class="rs-icon rs-icon-return"></view>办理退货</button>
+    </view>
+    <view class="desk-heading">查账与库存</view>
+    <view class="desk-queries">
+      <button class="desk-link js-desk-products" bindtap="goProducts">商品列表</button>
+      <button class="desk-link" bindtap="goCustomers">查欠款</button>
+      <button class="desk-link" bindtap="goRecords">查流水</button>
+    </view>
+    <button wx:if="{{lowStockCount}}" class="desk-link restock" bindtap="goLowStock">要补货　{{lowStockCount}} 个规格</button>
+    <button class="desk-link js-desk-shop" bindtap="goShop">店铺与成员</button>
+  </block>
+  <record-sheet id="record-sheet" senior="{{true}}" show="{{showRecordSheet}}" bindclose="closeRecordSheet" />
+</view>

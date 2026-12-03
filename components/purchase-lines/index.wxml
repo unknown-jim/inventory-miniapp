@@ -1,0 +1,57 @@
+<view class="purchase-lines {{large ? 'purchase-large' : ''}}">
+  <block wx:if="{{stage === 'edit'}}">
+    <view class="card">
+      <view class="heading">{{editingId ? '修改这行进货' : '添加进货商品'}}</view>
+      <button class="btn-ghost js-batch-pick" bindtap="choose">{{productName || '选择商品'}}</button>
+      <view wx:if="{{choosing}}" class="choices">
+        <input class="field-input js-batch-search" placeholder="搜索名称、货号或条码" value="{{keyword}}" bindinput="search" />
+        <scroll-view scroll-y class="choice-list">
+          <button wx:for="{{choices}}" wx:key="id" class="choice" data-id="{{item.id}}" bindtap="pick">{{item.name}} · 库存 {{item.stock}} 件</button>
+          <view class="muted" wx:if="{{!choices.length}}">没有匹配商品</view>
+        </scroll-view>
+        <button class="btn-ghost" bindtap="closeChoices">收起选择</button>
+      </view>
+      <block wx:if="{{productId && !choosing}}">
+        <view class="field-label">入库位置</view>
+        <view class="chips"><button class="chip js-batch-target {{targetKey === item.key ? 'on' : ''}}" wx:for="{{options}}" wx:key="key" data-key="{{item.key}}" bindtap="pickTarget">{{item.label}} · 余 {{item.stock}} 件</button></view>
+        <view class="field-row">
+          <label class="field half"><text class="field-label">数量（件）</text><input class="field-input js-batch-qty" type="digit" data-field="qty" value="{{qty}}" bindinput="input" /></label>
+          <label class="field half"><text class="field-label">进价（元）</text><input class="field-input js-batch-price" type="digit" data-field="unitPrice" value="{{unitPrice}}" bindinput="input" /></label>
+        </view>
+        <button class="btn-ghost js-batch-add" bindtap="saveLine">{{editingId ? '保存这行明细' : '加到进货单'}}</button>
+        <button class="text-btn" bindtap="cancelLine">取消这行</button>
+      </block>
+    </view>
+  </block>
+  <view wx:else class="card">
+    <view class="heading">{{stage === 'done' ? '进货已入库' : '核对进货单'}}</view>
+    <view class="sum">{{stage === 'done' ? finishedQty : totalQty}} 件 · ¥{{stage === 'done' ? finishedAmount : totalAmount}}</view>
+  </view>
+  <view class="card" wx:if="{{lines.length}}">
+    <view class="heading">进货明细（{{lines.length}} 行）</view>
+    <view class="order-line" wx:for="{{lines}}" wx:key="lineId">
+      <view class="heading">{{item.productName}}</view>
+      <view>{{item.specText}}</view>
+      <view>{{item.qty}} 件 × ¥{{item.unitPrice}} · 小计 ¥{{item.amountText}}</view>
+      <view class="line-actions" wx:if="{{stage === 'edit'}}">
+        <button class="text-btn" data-id="{{item.lineId}}" bindtap="editLine">修改</button>
+        <button class="text-btn" data-id="{{item.lineId}}" bindtap="removeLine">移除</button>
+      </view>
+    </view>
+    <view class="sum" wx:if="{{stage === 'edit'}}">共 {{totalQty}} 件 · ¥{{totalAmount}}</view>
+  </view>
+  <view class="card" wx:if="{{stage === 'edit'}}">
+    <label class="field-label">备注<input class="field-input" value="{{remark}}" data-field="remark" bindinput="input" placeholder="可选" /></label>
+    <button class="btn-primary js-batch-review" bindtap="review">核对进货单</button>
+  </view>
+  <view class="card" wx:elif="{{stage === 'review'}}">
+    <view wx:if="{{remark}}">备注 · {{remark}}</view>
+    <view wx:if="{{awaitingReceipt && !submitting}}">上次提交结果待确认，请重试这笔进货。</view>
+    <button class="btn-primary js-batch-confirm" disabled="{{submitting}}" bindtap="book">{{submitting ? '正在入库…' : (awaitingReceipt ? '重试这笔进货' : '确认入库')}}</button>
+    <button class="btn-ghost" disabled="{{submitting || awaitingReceipt}}" bindtap="backToEdit">返回修改</button>
+  </view>
+  <view class="card" wx:else>
+    <button class="btn-primary js-batch-open-record" bindtap="showRecord">查看本笔流水</button>
+    <button class="btn-ghost" bindtap="newOrder">再记一单</button>
+  </view>
+</view>

@@ -5,6 +5,7 @@
  * res = { confirm: boolean, content?: string }
  */
 Component({
+  properties: { large: Boolean },
   data: {
     show: false,
     title: '',
@@ -15,6 +16,7 @@ Component({
     confirmText: '确认',
     confirmTone: 'danger',
     showConfirm: true,
+    stackedActions: false,
     editable: false,
     placeholder: '',
     inputValue: '',
@@ -40,6 +42,7 @@ Component({
       return new Promise(function (resolve) {
         self._finish({ confirm: false })
         self._resolver = resolve
+        self._requiredText = opts.requiredText || ''
         const showConfirm = opts.showConfirm !== false
         self.setData({
           show: true,
@@ -51,10 +54,11 @@ Component({
           confirmText: opts.confirmText || '确认',
           confirmTone: opts.confirmTone || 'danger',
           showConfirm: showConfirm,
+          stackedActions: !!opts.stackedActions,
           editable: !!opts.editable,
           placeholder: opts.placeholder || '',
           inputValue: opts.inputValue || '',
-          confirmDisabled: !!opts.confirmDisabled
+          confirmDisabled: !!opts.confirmDisabled || (!!self._requiredText && String(opts.inputValue || '').trim() !== self._requiredText)
         })
       })
     },
@@ -91,7 +95,10 @@ Component({
     },
 
     onInput(e) {
-      this.setData({ inputValue: (e.detail && e.detail.value) || '' })
+      const value = (e.detail && e.detail.value) || ''
+      const patch = { inputValue: value }
+      if (this._requiredText) patch.confirmDisabled = String(value).trim() !== this._requiredText
+      this.setData(patch)
     }
   }
 })

@@ -363,7 +363,7 @@ require.cache[require.resolve('../utils/cloud-config')].exports = {
     assert.strictEqual(store.getTotals().count, 1)
 
     h.calls.forEach(function (item) {
-      assert.strictEqual(item.apiVersion, 2, 'callCloud 必须带 apiVersion: 2')
+      assert.strictEqual(item.apiVersion, 3, '支持多行库存和回执的客户端须声明版本 3')
     })
     // getLedger 的入参必须带 dayStart / recentLimit，否则今日三项永远算不出来
     const ledgerCall = h.calls.filter(function (item) { return item.action === 'getLedger' })[0]
@@ -753,7 +753,12 @@ require.cache[require.resolve('../utils/cloud-config')].exports = {
       items: [{ productId: productId, qty: 4, unitPrice: 5 }]
     })
 
-    const page = mountPage(loadPage(RECORD_EDIT_PATH), { id: order.id })
+    async function openDetail(id) {
+      const instance = mountPage(loadPage(RECORD_EDIT_PATH))
+      await instance.loadRecord(id)
+      return instance
+    }
+    const page = await openDetail(order.id)
 
     // a) 服务端算得出来：正常开单，前欠 / 本次 / 合计都来自服务端那一个数
     await page.openSlip()
@@ -763,7 +768,7 @@ require.cache[require.resolve('../utils/cloud-config')].exports = {
     assert.strictEqual(page.data.slip.thisDebtText, '20.00')
 
     // b) getSlip 失败：不开单
-    const closed = mountPage(loadPage(RECORD_EDIT_PATH), { id: order.id })
+    const closed = await openDetail(order.id)
     h.failures.getSlip = { times: 99, message: '流水太多，暂时算不出当时欠款' }
     h.toasts.length = 0
     await closed.openSlip()
@@ -774,7 +779,7 @@ require.cache[require.resolve('../utils/cloud-config')].exports = {
 
     // c) 回包里没有 receivable：同样不开单，**绝不能默认成 0** ——
     //    0.00 的前欠会被当成「这个客户不欠钱」印在单据上
-    const holey = mountPage(loadPage(RECORD_EDIT_PATH), { id: order.id })
+    const holey = await openDetail(order.id)
     h.rewrite = function (data, result) {
       if (data.action !== 'getSlip') return result
       const copy = Object.assign({}, result)
@@ -802,7 +807,7 @@ require.cache[require.resolve('../utils/cloud-config')].exports = {
       payType: 'cash',
       items: [{ productId: productId, qty: 1, unitPrice: 5 }]
     })
-    const cashPage = mountPage(loadPage(RECORD_EDIT_PATH), { id: cashOrder.id })
+    const cashPage = await openDetail(cashOrder.id)
     await cashPage.openSlip()
     assert.strictEqual(cashPage.data.showSlip, true, '散客单的 0 是算出来的，允许开单')
     assert.strictEqual(cashPage.data.slip.receivableText, '0.00')
@@ -951,10 +956,14 @@ require.cache[require.resolve('../utils/cloud-config')].exports = {
     const customer = await store.saveCustomer({ name: '丙' })
     await store.addOpening({ customerId: customer.id, amount: 300 })
 
-    h.storageThrows = true
+    h.rewrite = function (data, result) {
+      if (data.action === 'addPayment') h.storageThrows = true
+      return result
+    }
     const record = await store.addPayment({ customerId: customer.id, amount: 50 })
     assert.ok(record && record.id, '落盘失败不能把已经记成的账变成记账失败')
     h.storageThrows = false
+    h.rewrite = null
     assert.strictEqual(takeWarns(/落盘失败/).length, 1, '落盘失败要留一行 warn')
     assert.strictEqual(store.isReady(), true, '落盘只是缓存，失败不该作废 ready')
     assert.strictEqual(store.getCustomer(customer.id).account.receivable, 250)
@@ -1338,7 +1347,14 @@ require.cache[require.resolve('../utils/cloud-config')].exports = {
     await page.onShow()
     assert.ok(page.data.list.length > 0)
     // 「全部 N」汇总条被 7a 稿裁掉了，page.data 上已经没有 count 字段；
-    // store.getTotals().count 已经在上面 1203 行独立验过。
+    // 两个不同的确认动作同时抵达内存账，也要串行完成库存、进价、流水和回执。
+    const plain = store.getProducts().find(function (item) { return !inventory.productHasSpecs(item) })
+    const concurrentReceipts = await Promise.all([2, 3].map(function (qty) {
+      return store.addPurchase({ productId: plain.id, qty: qty, unitPrice: qty + 5 })
+    }))
+    assert.ok(concurrentReceipts[0].createdAt < concurrentReceipts[1].createdAt)
+    assert.strictEqual(store.getProduct(plain.id).stock, plain.stock + 5)
+    assert.strictEqual(store.getProduct(plain.id).costPrice, 8)
   }
 
   // -------------------------------------------------------------------------
@@ -2273,6 +2289,63 @@ require.cache[require.resolve('../utils/cloud-config')].exports = {
     h.storage[styleKeys[0]] = 'detail'
     assert.strictEqual(store.getSlipExportStyle('cust-1'), 'detail',
       '兜底不能把合法的 detail 也夹掉')
+  }
+
+  {
+    const h = newHarness()
+    await openShop(h, '体验店')
+    let store = loadStore(h)
+    await store.ready()
+    assert.strictEqual(store.canUseInventoryExtensions(), false)
+    h.db.inventoryExtensionShops = [h.shopId]
+    store = loadStore(h)
+    await store.ready()
+    assert.strictEqual(store.canUseInventoryExtensions(), true)
+    await store.saveProduct({ name: '测试面料', stock: 0, costPrice: 5, salePrice: 9 })
+    const id = store.getProducts()[0].id
+    const payload = { productId: id, qty: 2, unitPrice: 6 }
+
+    // The first call commits but its response never reaches the client.
+    h.rewrite = function (data, result) {
+      if (data.action === 'addPurchase') throw new Error('网络断开')
+      return result
+    }
+    await assert.rejects(store.addPurchase(payload), /网络断开/)
+    const request = h.calls.filter(function (entry) { return entry.action === 'addPurchase' })[0]
+    h.rewrite = null
+    store = loadStore(h)
+    await store.ready()
+    const retried = await Promise.all([store.addPurchase(payload), store.addPurchase(payload)])
+    assert.strictEqual(retried[0].id, retried[1].id)
+    assert.strictEqual(h.calls.filter(function (entry) { return entry.action === 'addPurchase' }).length, 2)
+    assert.strictEqual(store.getProduct(id).stock, 2)
+    assert.strictEqual(Object.keys(h.db.requests).length, 1)
+    const next = await store.addPurchase(payload)
+    assert.notStrictEqual(next.id, retried[0].id, '完成一笔后可以有意再记相同金额')
+
+    const changed = Object.assign({}, request.payload, { qty: 5 })
+    const activeBook = store.getBookKey()
+    await assert.rejects(store.addPurchase(changed), /提交内容已改变/)
+    await store.deleteRecord(retried[0].id)
+    const delayed = await store.addPurchase(request.payload)
+    assert.strictEqual(delayed.id, retried[0].id)
+    assert.strictEqual(store.getProduct(id).stock, 2, '删单之后迟到的重试不能重建旧单')
+    assert.strictEqual(store.getBookKey(), activeBook, '普通记账和撤销应保持同一账套')
+
+    const originalDraft = store.createSubmission()
+    await store.clearAll()
+    const clearedBook = store.getBookKey()
+    assert.notStrictEqual(clearedBook, activeBook)
+    await assert.rejects(store.addPurchase(Object.assign({ submission: originalDraft }, payload)), /账套已变更/)
+    await store.restoreCleared()
+    assert.notStrictEqual(store.getBookKey(), activeBook, '恢复原账后也需要重新选择')
+    assert.notStrictEqual(store.getBookKey(), clearedBook)
+    await assert.rejects(store.addPurchase(Object.assign({ submission: originalDraft }, payload)), /账套已变更/)
+
+    h.storageThrows = true
+    const callsBefore = h.calls.length
+    await assert.rejects(store.addPurchase(payload), /存储空间/)
+    assert.strictEqual(h.calls.length, callsBefore, '保存请求号失败时不会把单据送进云函数')
   }
 
   console.log('store.test.js ok')

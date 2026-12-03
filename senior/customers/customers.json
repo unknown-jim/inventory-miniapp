@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "客户",
+  "usingComponents": {
+    "ledger-error": "/senior/components/ledger-error/index",
+    "page-loading": "/components/page-loading/index"
+  }
+}

@@ -16,7 +16,7 @@
     <view class="accent-hairline"></view>
   <view class="card main-card accent-subtle main-card-accent">
     <view class="thumb" bindtap="previewThumb">
-      <image class="thumb-img" wx:if="{{image && !imageFailed}}" src="{{image}}" mode="aspectFill" binderror="onThumbError" />
+      <image class="thumb-img" wx:if="{{image && !imageFailed}}" src="{{image}}" mode="aspectFill" data-image="{{image}}" binderror="onThumbError" />
       <view class="thumb-empty" wx:else>
         <text class="thumb-text">{{thumbText}}</text>
       </view>
@@ -30,11 +30,16 @@
 
   <view class="card stock-card accent-subtle">
     <view class="stock-title">库存全景</view>
+    <button wx:if="{{canProcess}}" class="js-detail-process btn-ghost" bindtap="goProcess">提前加工</button>
+    <view wx:for="{{lowRows}}" wx:key="key" class="warning-row">
+      <text>{{item.specText || '商品库存'}}待补货</text>
+      <text>剩 {{item.stock}} 件 / 预警 {{item.alertQty}} 件</text>
+    </view>
     <view wx:if="{{hasSpecs}}" class="gate-row" bindtap="goAdjust">
-      <text class="gate-hint">点规格改件数 · 换规格 / 盘点</text>
+      <text class="gate-hint">点规格调整库存件数</text>
       <view class="gate-chevron"></view>
     </view>
-    <view class="stock-cell js-detail-cell" wx:for="{{stockRows}}" wx:key="id" bindtap="goAdjust">
+    <view class="stock-cell js-detail-cell" wx:for="{{stockRows}}" wx:key="id" data-sku="{{hasSpecs ? item.id : ''}}" bindtap="goAdjust">
       <view wx:if="{{item.blank}}" class="blank-dot-wrap">
         <view class="blank-dot"></view>
       </view>
@@ -50,6 +55,10 @@
       <button class="btn-ghost js-detail-purchase" bindtap="goPurchase">去进货</button>
       <button class="btn-ghost js-detail-reprice" bindtap="goPrice">调价</button>
       <button class="btn-ghost js-detail-edit" bindtap="goEditProduct">编辑商品</button>
+    </view>
+    <view class="action-strip">
+      <button class="btn-ghost js-detail-stock-take" bindtap="goStockTake">盘点这个商品</button>
+      <button class="btn-ghost js-detail-records" bindtap="goProductRecords">查商品流水</button>
     </view>
   </view>
   </block>

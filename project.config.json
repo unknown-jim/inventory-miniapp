@@ -163,6 +163,90 @@
       {
         "type": "file",
         "value": "utils/ledger-export-preview.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/index/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/products/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/product-detail/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/low-stock/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/purchase/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/sale/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/records/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/record-edit/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/sale-return/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/convert/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/adjust/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/stock-take/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/product-edit/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/categories/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/category-edit/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/customers/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/customer-detail/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/customer-edit/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/shop/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "pages/members/controller.js"
+      },
+      {
+        "type": "file",
+        "value": "utils/ui-navigation.js"
       }
     ]
   },

@@ -13,11 +13,12 @@ assert.deepStrictEqual(wanted, [
   'bookId:1,type:1,sortKey:-1',
   'bookId:1,saleOrderId:1,sortKey:1',
   'bookId:1,type:1,productId:1,skuId:1,sortKey:-1',
-  'shopId:1'
+  'shopId:1',
+  'bookId:1,stockKeys:1,sortKey:-1'
 ])
 
 assert.strictEqual(indexes.COLLECTION, 'ledger_records')
-assert.strictEqual(indexes.INDEXES.length, 6)
+assert.strictEqual(indexes.INDEXES.length, 7)
 
 const existing = [
   { name: '_id_', keys: [{ name: '_id', direction: '1' }] },
@@ -33,7 +34,8 @@ assert.deepStrictEqual(
     'bookId_type_sortKey',
     'bookId_saleOrderId_sortKey',
     'bookId_type_productId_skuId_sortKey',
-    'shopId'
+    'shopId',
+    'bookId_stockKeys_sortKey'
   ]
 )
 assert.deepStrictEqual(indexes.missingIndexes(existing.concat(indexes.INDEXES), indexes.INDEXES), [])
@@ -50,4 +52,41 @@ assert.ok(comment.indexOf('bookId ASC, saleOrderId ASC, sortKey ASC') >= 0)
 assert.ok(comment.indexOf('shopId ASC') >= 0)
 assert.ok(comment.indexOf('purgeByShop') >= 0)
 
-console.log('wxcloud-indexes: ok')
+async function verifyReadiness() {
+  const calls = []
+  let described = 0
+  let probes = 0
+  const api = {
+    async flexdbDescribeTable() {
+      described++
+      return { indexes: described < 3 ? indexes.INDEXES.slice(0, -1) : indexes.INDEXES }
+    },
+    async flexdbUpdateTable() { calls.push('create') },
+    async flexdbQuery(options) {
+      probes++
+      assert.deepStrictEqual(JSON.parse(options.mgoSort), [{ key: 'sortKey', direction: -1 }])
+      assert.deepStrictEqual(JSON.parse(options.mgoQuery), {
+        bookId: '__index_readiness_probe__', stockKeys: { $in: ['__unused_key__'] }, sortKey: { $lt: 'z' }
+      })
+      assert.strictEqual(options.mgoLimit, 1)
+      if (probes === 1) throw Error('index is building')
+      return { data: [] }
+    }
+  }
+  const settings = { region: 'test', tag: 'db', intervalMs: 0, timeoutMs: 1000 }
+  await indexes.ensureIndexes(api, settings)
+  assert.deepStrictEqual(calls, ['create'])
+  assert.ok(described >= 3)
+  assert.strictEqual(probes, 2)
+  api.flexdbQuery = async function () { throw Error('query unavailable') }
+  await assert.rejects(indexes.ensureIndexes(api, Object.assign({}, settings, { timeoutMs: 0 })), /query unavailable/)
+  api.flexdbQuery = function () { return new Promise(function () {}) }
+  await assert.rejects(indexes.ensureIndexes(api, Object.assign({}, settings, { timeoutMs: 10 })), /超时/)
+  api.flexdbDescribeTable = async function () { return { indexes: [] } }
+  await assert.rejects(indexes.ensureIndexes(api, Object.assign({}, settings, { timeoutMs: 0 })), /索引未就绪/)
+}
+
+verifyReadiness().then(function () { console.log('wxcloud-indexes: ok') }).catch(function (error) {
+  console.error(error)
+  process.exitCode = 1
+})
