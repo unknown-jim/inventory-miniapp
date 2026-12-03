@@ -1,6 +1,6 @@
 <!-- 稿 dialog/confirm-danger 4:1017；实例：删销售单 10:126/10:128、移出成员 7:267、放弃改动 7:456 -->
 <view wx:if="{{show}}" class="cd-mask js-confirm-dialog" catchtouchmove="noop" bindtap="onMask">
-  <view class="cd-card" catchtap="noop">
+  <view class="cd-card {{stackedActions ? 'cd-stacked' : ''}} {{large ? 'cd-large' : ''}}" aria-role="dialog" aria-label="{{title}}" catchtap="noop">
     <view class="accent-hairline"></view>
     <view class="cd-title">{{title}}</view>
     <view wx:if="{{body}}" class="cd-body">{{body}}</view>
@@ -20,6 +20,7 @@
         class="cd-input js-confirm-input"
         value="{{inputValue}}"
         placeholder="{{placeholder}}"
+        aria-label="{{placeholder || title}}"
         bindinput="onInput"
         focus="{{show}}"
       />
@@ -27,6 +28,7 @@
 
     <view class="cd-btn-row">
       <button
+        wx:if="{{!stackedActions}}"
         class="cd-btn cd-btn-cancel js-confirm-cancel"
         bindtap="onCancel"
       >{{cancelText}}</button>
@@ -36,6 +38,7 @@
         bindtap="onConfirm"
         disabled="{{confirmDisabled}}"
       >{{confirmText}}</button>
+      <button wx:if="{{stackedActions}}" class="cd-btn cd-btn-cancel js-confirm-cancel" bindtap="onCancel">{{cancelText}}</button>
     </view>
   </view>
 </view>

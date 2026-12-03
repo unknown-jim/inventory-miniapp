@@ -121,6 +121,7 @@ module.exports = function registerPage(Page) {
     },
 
     onUnload() {
+      clearTimeout(this.returnTimer)
       this.recordRequest = null
     },
 
@@ -137,6 +138,7 @@ module.exports = function registerPage(Page) {
       this.expectCustomer = false
       this._members = []
       this.saleBefore = null
+      this._saving = false
       this.slipImagePath = ''
       this.setData(emptyRecord)
       const failure = await store.readyOrFailure()
@@ -177,7 +179,7 @@ module.exports = function registerPage(Page) {
       let orderPaid = 0
       if (view.isOut) {
         orderDue = inventory.toNumber(record.amount)
-        orderPaid = inventory.settledAmount(record)
+        orderPaid = Number(view.cashReceivedText)
       }
       const itemizedPurchase = view.isIn && (record.purchaseKind === 'items' || recordLines.length > 1)
       if (view.isOut || view.isReturn || itemizedPurchase) {
@@ -253,6 +255,8 @@ module.exports = function registerPage(Page) {
       // 【G1】本单抵掉的预收
       const prepayUsed = inventory.round2(inventory.toNumber(record.prepayUsed))
       this.prepayUsed = prepayUsed
+      const customer = record.customerId && store.getCustomer(record.customerId)
+      const collectible = inventory.toNumber(customer && customer.account && customer.account.receivable)
       this.setData(Object.assign({
         recordState: 'ready',
         id: record.id,
@@ -272,7 +276,12 @@ module.exports = function registerPage(Page) {
         // 「去收款」桥：仍有剩余欠款、且这张单挂在某个客户名下才出。
         // 欠款不可能挂在散客名下（服务端 assertCustomerForDebt 挡着），
         // 这里仍然双判，是为了让「桥点进去必然有款可收」在页面这一侧也成立。
-        canCollect: debtNow > 0 && !!record.customerId,
+        canCollect: debtNow > 0 && collectible > 0,
+        collectibleText: util.money(collectible),
+        settlementText: view.settlementText,
+        hasPrepayAdded: inventory.toNumber(record.prepayAdded) > 0,
+        prepayAddedText: util.money(record.prepayAdded),
+        settledText: view.paidText,
         hasPrepayUsed: prepayUsed > 0,
         prepayUsedText: util.money(prepayUsed),
         priceText: util.money(view.unitPrice),
@@ -348,7 +357,12 @@ module.exports = function registerPage(Page) {
       let tone = 'done'
       let blocked = false
       let toast = ''
-      if (debt > 0) {
+      if (!util.validMoneyInput(paidValue)) {
+        note = '请填有效金额，最多两位小数'
+        toast = note
+        tone = 'block'
+        blocked = true
+      } else if (debt > 0) {
         note = '本单欠款 ¥' + util.money(debt)
         tone = 'debt'
       } else if (over > 0) {
@@ -384,7 +398,7 @@ module.exports = function registerPage(Page) {
     // 改单不等于又收了钱。差额会立刻显示成欠款，要改就点「收满」或手填。
     orderDue(lines) {
       return inventory.round2((lines || this.data.lines).reduce(function (sum, item) {
-        return sum + inventory.toNumber(item.qty) * inventory.toNumber(item.unitPrice)
+        return sum + inventory.round2(inventory.toNumber(item.qty) * inventory.toNumber(item.unitPrice))
       }, 0))
     },
 
@@ -395,7 +409,7 @@ module.exports = function registerPage(Page) {
     },
 
     cancelEdit() {
-      if (!this.hasCurrentRecord() || !this.data.editing) return
+      if (!this.hasCurrentRecord() || !this.data.editing || this._saving) return
       this.loadRecord(this.data.id)
     },
 
@@ -409,7 +423,7 @@ module.exports = function registerPage(Page) {
       if (this.data.isOut || (this.data.isReturn && this.data.isMulti)) {
         const sign = this.data.isReturn ? -1 : 1
         const amount = this.data.lines.reduce(function (sum, item) {
-          return sum + inventory.toNumber(item.qty) * inventory.toNumber(item.unitPrice)
+          return sum + inventory.round2(inventory.toNumber(item.qty) * inventory.toNumber(item.unitPrice))
         }, 0)
         const profit = this.data.lines.reduce(function (sum, item) {
           return sum + (inventory.toNumber(item.unitPrice) - inventory.toNumber(item.costPrice)) * inventory.toNumber(item.qty) * sign
@@ -503,9 +517,7 @@ module.exports = function registerPage(Page) {
         next.profitText = util.money((price - inventory.toNumber(item.costPrice)) * qty * sign)
         return next
       })
-      const amount = lines.reduce(function (sum, item) {
-        return sum + inventory.toNumber(item.qty) * inventory.toNumber(item.unitPrice)
-      }, 0)
+      const amount = this.orderDue(lines)
       const profit = lines.reduce(function (sum, item) {
         return sum + (inventory.toNumber(item.unitPrice) - inventory.toNumber(item.costPrice)) * inventory.toNumber(item.qty) * sign
       }, 0)
@@ -528,10 +540,11 @@ module.exports = function registerPage(Page) {
     fillPaidFull() {
       if (!this.data.editing) return
       const due = this.orderDue()
+      const cashDue = this.paidPatch(due, 0).cashDueText
       this.setData(Object.assign({
-        paidAmount: util.money(due),
+        paidAmount: cashDue,
         paidTouched: true
-      }, this.paidPatch(due, due)))
+      }, this.paidPatch(due, cashDue)))
     },
 
     fillPaidNone() {
@@ -682,7 +695,8 @@ module.exports = function registerPage(Page) {
     },
 
     async save() {
-      if (!this.hasCurrentRecord() || !this.data.editing) return
+      if (!this.hasCurrentRecord() || !this.data.editing || this._saving) return
+      this._saving = true
       const request = this.recordRequest
       try {
         if (this.data.isPay || this.data.isOpening) {
@@ -704,15 +718,18 @@ module.exports = function registerPage(Page) {
             wx.showToast({ title: this.data.paidBlockToast, icon: 'none' })
             return
           }
-          const hint = repriceHintView.repriceHint(
+          const review = repriceHintView.repriceReview(
             this.saleBefore, this.data.lines, this.data.paidAmount)
-          if (hint && !this.repriceConfirmed) {
+          if (review && !this.repriceConfirmed) {
             const dlg = this.selectComponent('#confirmDialog')
             const res = await dlg.open({
-              title: '这张单有退货',
-              body: hint,
-              confirmText: '继续保存',
-              cancelText: '再想想',
+              title: '保存改单价？',
+              body: this.data.customerName + ' · ' + this.data.docNoText,
+              stackedActions: true,
+              impactLines: review.impactLines,
+              note: review.note,
+              confirmText: '确认修改',
+              cancelText: '返回修改',
               confirmTone: 'action'
             })
             if (!res.confirm || !this.isCurrentRequest(request)) return
@@ -764,15 +781,39 @@ module.exports = function registerPage(Page) {
           })
         }
         if (!this.isCurrentRequest(request)) return
-        wx.showToast({ title: '已保存', icon: 'success' })
-        setTimeout(() => { if (this.isCurrentRequest(request)) wx.navigateBack() }, 400)
+        this.finishMutation('已保存', request)
       } catch (error) {
         if (!this.isCurrentRequest(request)) return
         // 保存失败（比如「数量不能小于已退货」）后还停在编辑态，店主会接着改。
         // 不复位的话同一页里再改一次单价就不再提示了。
         this.repriceConfirmed = false
         util.showError(error)
+      } finally {
+        if (this.recordRequest === request) this._saving = false
       }
+    },
+
+    finishMutation(message, request) {
+      this.setData({ recordState: 'completed', editing: false, receiptMessage: message })
+      wx.showToast({ title: message, icon: 'success' })
+      this.returnTimer = setTimeout(() => {
+        if (this.isCurrentRequest(request)) this.leaveCompletedRecord()
+      }, 400)
+    },
+
+    leaveCompletedRecord() {
+      clearTimeout(this.returnTimer)
+      const request = this.recordRequest
+      const isHere = () => this.isCurrentRequest(request) && getCurrentPages().slice(-1)[0] === this
+      if (this.data.recordState !== 'completed' || this.returningRecord || !isHere()) return
+      this.returningRecord = true
+      const unlock = () => { this.returningRecord = false }
+      const openList = () => {
+        if (!isHere()) { unlock(); return }
+        navigation.switchTab({ url: '/pages/records/records', complete: unlock })
+      }
+      if (getCurrentPages().length === 1) openList()
+      else wx.navigateBack({ success: unlock, fail: openList })
     },
 
     goReturn() {
@@ -793,7 +834,7 @@ module.exports = function registerPage(Page) {
     },
 
     async remove() {
-      if (!this.hasCurrentRecord()) return
+      if (!this.hasCurrentRecord() || this._saving) return
       const request = this.recordRequest
       const dlg = this.selectComponent('#confirmDialog')
       let opts
@@ -835,15 +876,17 @@ module.exports = function registerPage(Page) {
           confirmTone: 'danger'
         }
       }
-      const res = await dlg.open(opts)
-      if (!res.confirm || !this.isCurrentRequest(request)) return
+      this._saving = true
       try {
+        const res = await dlg.open(opts)
+        if (!res.confirm || !this.isCurrentRequest(request)) return
         await store.deleteRecord(this.data.id)
         if (!this.isCurrentRequest(request)) return
-        wx.showToast({ title: '已删除', icon: 'success' })
-        setTimeout(() => { if (this.isCurrentRequest(request)) wx.navigateBack() }, 400)
+        this.finishMutation('已删除', request)
       } catch (error) {
         if (this.isCurrentRequest(request)) util.showError(error)
+      } finally {
+        if (this.recordRequest === request) this._saving = false
       }
     }
   }

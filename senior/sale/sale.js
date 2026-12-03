@@ -30,9 +30,10 @@ register(function (definition) {
     wx.showModal({ title: '放弃这一行？', content: '已加入清单的商品会保留。', confirmText: '放弃本行',
       success(res) { if (res.confirm) discard() } })
   }
+  const confirmPaid = definition.confirmPaid
   definition.confirmPaid = function () {
     if (this.data.paidBlocked) return
-    this.closePaid()
+    confirmPaid.call(this)
     return this.submit()
   }
   transactionPage(definition)

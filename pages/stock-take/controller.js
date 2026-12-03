@@ -314,6 +314,7 @@ module.exports = function registerPage(Page) {
           done += 1
         }
       } catch (error) {
+        if (this.endBookingProgress) this.endBookingProgress()
         // 前 done 条已经记上了，**不能**说「没记上」：那会让店主照着提示再点一遍，
         // 账就记两遍。改成如实说记上了几条，并把账面重新对一遍。
         console.warn('[stock-take] 分条提交中断，已记 ' + done + '/' + jobs.length, error)

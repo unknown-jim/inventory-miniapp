@@ -1,22 +1,8 @@
 
 <view class="page senior-page">
   <page-loading wx:if="{{pageLoading}}" />
-  <view wx:elif="{{loadErrorText}}" class="card empty js-return-error">
-    <view class="empty-title">打不开这张单</view>
-    <view class="muted">{{loadErrorText}}</view>
-    <view class="empty-actions">
-      <button
-        wx:if="{{loadErrorRetry}}"
-        class="btn-primary js-return-retry"
-        bindtap="reload"
-      >重试</button>
-      <button
-        wx:else
-        class="back-btn js-return-error-back"
-        bindtap="backToSale"
-      >返回</button>
-    </view>
-  </view>
+  <ledger-error wx:elif="{{loadErrorText}}" detail="{{loadErrorText}}"
+    retryable="{{loadErrorRetry}}" bind:retry="reload" />
   <block wx:else>
     <view class="senior-title">选要退的商品</view>
     <view class="card info-card accent-subtle info-card-accent">

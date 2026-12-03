@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "退货入库",
   "usingComponents": {
+    "ledger-error": "/senior/components/ledger-error/index",
     "page-loading": "/components/page-loading/index",
     "book-review": "/senior/components/book-review/index"
   }

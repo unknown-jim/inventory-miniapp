@@ -107,8 +107,9 @@ async function verifyConvertDraft() {
   let shopId = 'shop'
   let skus = cells.map(s => Object.assign({}, s))
   let booked = 0
+  let readFailure = null
   Object.assign(sharedStore, {
-    ready: async () => true, getShopId: () => shopId, getBookKey: () => scope,
+    readyOrFailure: async () => readFailure, getShopId: () => shopId, getBookKey: () => scope,
     getProducts: () => [hoodie], getProduct: id => id === hoodie.id ? hoodie : null,
     getSkus: () => skus, getSku: id => skus.find(s => s.id === id),
     canUseInventoryExtensions: () => true,
@@ -125,6 +126,15 @@ async function verifyConvertDraft() {
     page.onField({ currentTarget: { dataset: { field: 'remark' } }, detail: { value: '样品' } })
   }
   input()
+  readFailure = { title: '加载失败', text: '检查网络后重试', retryable: true }
+  await page.onShow()
+  assert.strictEqual(page.data.loadError, readFailure)
+  await page.submit()
+  assert.strictEqual(booked, 0)
+  readFailure = null
+  await page.onShow()
+  assert.strictEqual(page.data.loadError, null)
+  assert.strictEqual(page.data.qty, '2', '原账本重试后保留换格草稿')
   const source = skus.find(s => s.id === blank.id)
   source.stock = 1
   await page.onShow()
@@ -228,6 +238,62 @@ async function verifyConvertDraft() {
   assert.ok(page.data.finishedText.includes('1 件'))
   assert.strictEqual(page.data.processRecordId, 'prior-receipt')
 }
+async function verifyAdjustReview() {
+  const sharedStore = require('../utils/store')
+  let book = 'shop-first'
+  const product = Object.assign({}, simple, { stock: 10 })
+  let failure = null
+  let writes = 0
+  Object.assign(sharedStore, {
+    getShopId: () => 'shop', getBookKey: () => book,
+    readyOrFailure: async () => failure, getProduct: () => product, getSkusByProduct: () => [],
+    addAdjust: async payload => {
+      writes++
+      product.stock -= payload.qty
+      return { id: 'adjust-' + writes }
+    }
+  })
+  const page = stockPage('adjust')
+  page.onLoad({ id: product.id })
+  await page.onShow()
+  page.setDirection(event({ direction: 'out' }))
+  page.setAdjustment({ qty: '1.239' })
+  await page.submit()
+  assert.strictEqual(writes, 0)
+  assert.strictEqual(page.data.stockPreview, '')
+  let accept
+  page.reviewBooking = () => new Promise(resolve => { accept = resolve })
+  page.setAdjustment({ qty: '3' })
+  const pending = page.submit()
+  await page.submit()
+  product.stock = 20
+  accept(true)
+  await pending
+  assert.strictEqual(writes, 0)
+  assert.strictEqual(page.data.stockPreview, '当前 20 件 → 调整后 17 件')
+  page.reviewBooking = async () => true
+  await page.submit()
+  assert.strictEqual(writes, 1)
+  assert.strictEqual(product.stock, 17)
+  page.setAdjustment({ qty: '1' })
+  page.reviewBooking = () => new Promise(resolve => { accept = resolve })
+  const originalBook = page.submit()
+  book = 'shop-restored'
+  await page.onShow()
+  accept(true)
+  await originalBook
+  assert.strictEqual(writes, 1)
+  assert.strictEqual(page.data.productId, '')
+  failure = { title: '读取失败', text: '请重试', retryable: true }
+  page.onLoad({ id: product.id })
+  await page.onShow()
+  assert.strictEqual(page.data.loadError, failure)
+  failure = null
+  await page.onShow()
+  assert.strictEqual(page.data.loadError, null)
+  assert.strictEqual(page.data.stockText, '17')
+}
+
 async function run() {
   const handoff = component({ initialLine: { productId: hoodie.id, skuId: finished.id, qty: '2', unitPrice: '18.70', manualPrice: true, remark: '按商议价' } })
   handoff.choose()
@@ -279,6 +345,7 @@ async function run() {
   assert.strictEqual(buckets.find(b=>b.type === 'in').count, 0)
   await verifyGiftReturn()
   await verifyConvertDraft()
+  await verifyAdjustReview()
   console.log('采购表单同格异价、逐行编辑、待加工与成品、断网重启恢复回执、加工显示及导出通过')
 }
 run().catch(e=>{ console.error(e.stack); process.exitCode=1 })

@@ -245,7 +245,11 @@ okInst.submit().then(function () {
         const failWx = makeWx()
         const failStore = submitStore(2)
         const failInst = primed(failStore, failWx, [[8, '5'], [23, '20'], [15, '17']])
+        failInst.endBookingProgress = function () { failWx.calls.push(['endBookingProgress']) }
         return failInst.submit().then(function () {
+          const progressEnd = failWx.calls.findIndex(c => c[0] === 'endBookingProgress')
+          assert.ok(progressEnd >= 0 && progressEnd < failWx.calls.findIndex(c => c[0] === 'confirmDialog'),
+            '部分记账后的提示必须在保存遮罩关闭后出现')
           assert.strictEqual(failStore.sent.length, 2, '第二条失败就停，不再发第三条')
           const modal = failWx.calls.filter(function (c) { return c[0] === 'confirmDialog' })
           assert.strictEqual(modal.length, 1, '部分成功要弹「只记上了一部分」')

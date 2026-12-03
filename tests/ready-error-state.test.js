@@ -53,6 +53,7 @@ function baseStore(extra) {
     getCategories: function () { return [] },
     getCustomer: function () { return null },
     getProduct: function () { return null },
+    getStatus: function () { return { configured: true, shopId: 'test-shop' } },
     getShopName: function () { return '测试店' },
     getShopId: function () { return 'test-shop' },
     getBookKey: function () { return 'test-book' },

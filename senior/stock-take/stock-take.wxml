@@ -1,13 +1,8 @@
 
 <view class="page senior-page" style="height: calc(100vh - {{kbPx}}px);">
   <page-loading wx:if="{{pageLoading}}" />
-  <view wx:elif="{{loadErrorText}}" class="card empty js-load-error">
-    <view class="empty-title js-load-error-title">{{loadErrorTitle}}</view>
-    <view class="muted js-load-error-text">{{loadErrorText}}</view>
-    <view wx:if="{{loadErrorRetry}}" class="empty-actions">
-      <button class="btn-primary js-load-error-retry" bindtap="reload">重试</button>
-    </view>
-  </view>
+  <ledger-error wx:elif="{{loadErrorText}}" title="{{loadErrorTitle}}" detail="{{loadErrorText}}"
+    retryable="{{loadErrorRetry}}" bind:retry="reload" />
   <block wx:else>
     <view class="senior-title">盘点 {{productName}}</view>
     <view class="take-hint muted js-take-hint">填写货架上的实际件数，只需填写有差异的规格。</view>
@@ -62,5 +57,5 @@
     </view>
   </block>
 </view>
-<confirm-dialog id="confirmDialog" />
+<confirm-dialog id="confirmDialog" large="{{true}}" />
 <book-review id="book-review" />

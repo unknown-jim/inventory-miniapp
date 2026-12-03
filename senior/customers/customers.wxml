@@ -2,13 +2,8 @@
 <view class="page senior-page">
   <view class="senior-title form-title">客户与欠款</view>
   <page-loading wx:if="{{pageLoading}}" />
-  <view wx:elif="{{loadErrorText}}" class="card empty js-load-error">
-    <view class="empty-title js-load-error-title">{{loadErrorTitle}}</view>
-    <view class="muted js-load-error-text">{{loadErrorText}}</view>
-    <view wx:if="{{loadErrorRetry}}" class="empty-actions">
-      <button class="btn-primary js-load-error-retry" bindtap="reload">重试</button>
-    </view>
-  </view>
+  <ledger-error wx:elif="{{loadErrorText}}" title="{{loadErrorTitle}}" detail="{{loadErrorText}}"
+    retryable="{{loadErrorRetry}}" bind:retry="reload" />
   <block wx:else>
     <view class="accent-hairline"></view>
     <view class="tool-row">

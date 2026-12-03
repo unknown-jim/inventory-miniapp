@@ -6,4 +6,8 @@
 .review-row + .review-row { border-top: 1px solid #e5e5e5; }
 .review .review-button { width: 100%; box-sizing: border-box; }
 .review-button { min-height: 56px; margin: 10px 0 0; white-space: normal; line-height: 1.4; display: flex; align-items: center; justify-content: center; padding: 10px 14px; border-radius: 10px; background: white; color: #171717; font-size: 19px; }
+.review-status { margin-bottom: 18px; font-size: 19px; color: #525252; }
+.saving-card { padding: 16px; border-radius: 10px; background: #f5f5f5; font-size: 20px; font-weight: 600; }
+.saving-detail { padding-top: 12px; color: #525252; font-size: 18px; font-weight: 400; }
+.review .saving-button[disabled] { background: #f5f5f5; color: #626262; }
 .primary { background: #171717; color: white; }

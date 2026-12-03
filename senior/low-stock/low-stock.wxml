@@ -23,8 +23,8 @@
       >
         <view class="restock-name">{{item.name}}</view>
         <view class="restock-qty">
-          <text class="restock-remain">{{item.remainText}}</text>
-          <text class="restock-threshold">{{item.thresholdText}}</text>
+          <text class="restock-remain">{{item.remainText}} 件</text>
+          <text class="restock-threshold">{{item.thresholdText}} 件</text>
         </view>
         <view class="restock-chevron">›</view>
       </view>

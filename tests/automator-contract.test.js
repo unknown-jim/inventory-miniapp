@@ -153,6 +153,7 @@ function dataBlock(rel) {
 }
 
 const HAS_PAGE_LOADING = [
+  'pages/adjust/adjust.js',
   'pages/index/index.js',
   'pages/customers/customers.js',
   'pages/shop/shop.js',
@@ -176,8 +177,7 @@ const NO_PAGE_LOADING = [
   'pages/customer-edit/customer-edit.js',
   'pages/records/records.js',
   // 同一批新进的落点，但**没有**这个字段：用例里一律等各自的业务字段
-  //（如 adjust 等 productId、convert 等 productId）
-  'pages/adjust/adjust.js',
+  //（例如 convert 等 productId）
   'pages/convert/convert.js',
   'pages/product-edit/product-edit.js',
   'pages/categories/categories.js',

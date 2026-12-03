@@ -1,5 +1,6 @@
 
-<view class="page senior-page">
+<action-receipt id="actionReceipt" wx:if="{{actionReceipt}}" receipt="{{actionReceipt}}" bind:finish="finishActionReceipt" />
+<view wx:else class="page senior-page">
   <button class="display-setting" bindtap="chooseDisplay" aria-label="界面模式，当前为大字版">
     <text>界面模式</text><text>大字版 ›</text>
   </button>
@@ -32,7 +33,7 @@
           placeholder="店铺名称"
         />
       </view>
-      <button class="btn-primary gap-top js-shop-create" bindtap="createShop">创建并进入</button>
+      <button class="btn-primary gap-top js-shop-create" disabled="{{shopWorking}}" bindtap="createShop">创建并进入</button>
     </view>
     <view class="card accent-subtle">
       <view class="card-label">我的身份码（发给店主，用于被添加为店员）</view>
@@ -141,7 +142,7 @@
             placeholder="店铺名称"
           />
         </view>
-        <button class="btn-primary gap-top js-shop-create" bindtap="createShop">创建并进入</button>
+        <button class="btn-primary gap-top js-shop-create" disabled="{{shopWorking}}" bindtap="createShop">创建并进入</button>
       </view>
       <view aria-role="button" class="list-item" hover-class="press" bindtap="toggleJoin">
         <view class="list-title">加入别人的店（把身份码发给店主）</view>
@@ -156,10 +157,10 @@
         </view>
       </view>
     </view>
-    <view wx:if="{{canMigrate}}" class="card">
+    <view wx:if="{{canMigrate && hasCurrentShop}}" class="card">
       <view class="card-title">本机还有一份旧账本</view>
-      <view class="muted gap-top-sm">只会上传到当前店一次。若云上已经有账，就不要传，以免两份账对打。</view>
-      <button class="btn-primary gap-top" bindtap="migrateLocal">把本机账本上传到当前店</button>
+      <view class="muted gap-top-sm">只会上传到当前店一次。上传前请核对目标店铺和旧账来源。</view>
+      <button class="btn-primary gap-top" disabled="{{shopWorking}}" bindtap="migrateLocal">把本机账本上传到当前店</button>
     </view>
     <view wx:if="{{(isOwner && showLedgerReset) || canDeleteShop}}" class="card">
       <button class="senior-disclosure" bindtap="toggleDataTools">账本数据管理 <text>{{dataToolsOpen ? '收起' : '展开'}}</text></button>
@@ -167,21 +168,21 @@
       <block wx:if="{{isOwner && showLedgerReset}}">
         <block wx:if="{{!isEmpty}}">
           <view class="muted gap-top">只清商品、客户、种类模板和流水。店铺和成员还在。</view>
-          <button class="danger-outline js-clear" bindtap="clearData">清空本店数据</button>
+          <button class="danger-outline js-clear" disabled="{{shopWorking}}" bindtap="clearData">清空本店数据</button>
         </block>
         <block wx:if="{{canRestore}}">
           <view class="muted gap-top">可恢复到最近一次清空前。清空之后新记的账会丢掉。</view>
-          <button class="action gap-top-sm js-restore" bindtap="restoreCleared">恢复清空前数据</button>
+          <button class="action gap-top-sm js-restore" disabled="{{shopWorking}}" bindtap="restoreCleared">恢复清空前数据</button>
         </block>
       </block>
       <block wx:if="{{canDeleteShop}}">
         <view class="danger-split"></view>
         <view class="muted gap-top">店铺、成员、账本和清空记录都会删掉，不能从本程序找回。</view>
-        <button class="danger-solid js-delete-shop" bindtap="deleteShop">删除店铺</button>
+        <button class="danger-solid js-delete-shop" disabled="{{shopWorking}}" bindtap="deleteShop">删除店铺</button>
       </block>
       </block>
     </view>
     <view class="safe-area"></view>
   </block>
 </view>
-<confirm-dialog id="confirmDialog" />
+<confirm-dialog id="confirmDialog" large="{{true}}" />

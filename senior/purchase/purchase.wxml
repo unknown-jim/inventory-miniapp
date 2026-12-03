@@ -1,13 +1,8 @@
 
 <view class="page senior-page">
   <page-loading wx:if="{{pageLoading}}" />
-  <view wx:elif="{{loadErrorText}}" class="card empty js-load-error">
-    <view class="empty-title js-load-error-title">{{loadErrorTitle}}</view>
-    <view class="muted js-load-error-text">{{loadErrorText}}</view>
-    <view wx:if="{{loadErrorRetry}}" class="empty-actions">
-      <button class="btn-primary js-load-error-retry" bindtap="reload">重试</button>
-    </view>
-  </view>
+  <ledger-error wx:elif="{{loadErrorText}}" title="{{loadErrorTitle}}" detail="{{loadErrorText}}"
+    retryable="{{loadErrorRetry}}" bind:retry="reload" />
   <purchase-lines wx:elif="{{batchMode && extensions}}" id="purchase-lines" initial-product="{{productId}}" initial-line="{{initialLine}}" large="{{true}}" bind:booked="batchBooked" />
   <block wx:else>
     <button wx:if="{{extensions}}" class="btn-ghost js-purchase-batch" bindtap="openBatch">多行进货 / 分规格入库</button>

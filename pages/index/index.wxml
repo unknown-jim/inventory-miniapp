@@ -1,8 +1,8 @@
 <view class="page">
   <view wx:if="{{displayHint}}" class="display-hint" aria-live="polite">
     <text>试试大字版？</text>
-    <button class="hint-switch" bindtap="useSenior">切换</button>
-    <button class="hint-close" aria-label="关闭提示" bindtap="dismissHint">×</button>
+    <button class="hint-switch" size="mini" aria-label="切换到大字版" bindtap="useSenior">切换</button>
+    <button class="hint-close" size="mini" aria-label="关闭提示" bindtap="dismissHint">×</button>
   </view>
   <block wx:if="{{pageLoading}}">
     <!-- 稿 Screen/00b 看板骨架 13:216 的 content 13:219：8 条 neutral/200 灰条、r8，
@@ -161,8 +161,10 @@
           <view class="record-col">
             <view class="record-title">{{item.rowTitle}}</view>
             <view class="record-sub">{{item.rowSub}}</view>
+            <view wx:if="{{item.settlementText}}" class="record-sub">{{item.settlementText}}</view>
           </view>
-          <view class="record-amount">{{item.amountSigned}}</view>
+          <view wx:if="{{item.isConvert || item.isAdjust}}" class="record-amount">{{item.qtyText}} 件</view>
+          <view wx:else class="record-amount"><text class="record-amount-label">{{item.amountLabel}}</text>¥{{item.amountText}}</view>
         </view>
       </view>
       <view wx:else class="card quiet">还没有进货或销售记录</view>

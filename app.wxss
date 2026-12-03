@@ -276,6 +276,18 @@ button::after {
   font-weight: 600;
 }
 
+/* 带金额的确认按钮允许在窄屏换行，并撑开容器显示完整金额。 */
+.btn-primary.amount-action {
+  width: 100%;
+  box-sizing: border-box;
+  height: auto;
+  min-height: var(--tap-lg);
+  padding: 12px 10px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .btn-primary[disabled] {
   background: var(--color-fill-ghost);
   color: var(--color-neutral-500);
@@ -664,12 +676,24 @@ button::after {
 }
 
 /* 设备界面偏好。标准页面只使用提示和店铺设置入口。 */
-.display-hint { position: fixed; z-index: 90; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 2px 6px 2px 16px; box-sizing: border-box; background: #171717; color: white; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.16); font-size: 16px; }
+.display-hint { position: fixed; z-index: 90; left: 16px; right: 16px; bottom: 8px; display: flex; align-items: center; min-height: 64px; padding: 8px 4px 8px 16px; box-sizing: border-box; background: #171717; color: white; border-radius: 12px; box-shadow: 0 2px 12px rgba(0,0,0,.16); font-size: 18px; }
 .display-hint text { flex: 1; }
-.hint-switch, .hint-close { margin: 0; background: transparent; color: white; min-width: 48px; min-height: 48px; padding: 0 8px; line-height: 48px; font-size: 18px; }
-.hint-switch { text-decoration: underline; font-weight: 600; }
+.display-hint .hint-switch, .display-hint .hint-close {
+  flex: none;
+  box-sizing: border-box;
+  margin: 0;
+  min-height: 48px;
+  padding: 0 8px;
+  line-height: 48px;
+  font-size: 18px;
+  color: white;
+  background: transparent;
+}
+.display-hint .hint-switch { width: 72px; text-decoration: underline; font-weight: 600; }
+.display-hint .hint-close { width: 52px; }
 .hint-close::after, .hint-switch::after, .display-setting::after { border: none; }
 .display-setting { display: flex; align-items: center; justify-content: space-between; text-align: left; margin: 0 0 12px; padding: 12px 16px; min-height: 52px; background: #fff; color: #171717; font-size: var(--fs-title); line-height: 1.4; border: 1px solid var(--color-border-default); border-radius: 10px; }
+.page .display-setting { width: 100%; box-sizing: border-box; }
 .display-setting text:last-child { color: #525252; font-size: var(--fs-body); }
 .senior-page {
   --fs-caption: 16px;

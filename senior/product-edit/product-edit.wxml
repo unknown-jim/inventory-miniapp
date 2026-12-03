@@ -1,4 +1,5 @@
-<view class="page senior-page">
+<action-receipt id="actionReceipt" wx:if="{{actionReceipt}}" receipt="{{actionReceipt}}" bind:finish="finishActionReceipt" />
+<view wx:else class="page senior-page">
   <view class="senior-title form-title">商品资料</view>
   <view class="accent-hairline"></view>
   <view class="card">
@@ -60,9 +61,10 @@
         <image class="image-preview" src="{{image}}" mode="aspectFill" binderror="onImageError" />
         <view class="image-ops">
           <text aria-role="button" class="image-link" bindtap="pickImage">换图</text>
-          <text aria-role="button" class="image-link danger" bindtap="removeImage">删除</text>
+          <text aria-role="button" class="image-link danger" bindtap="removeImage">移除图片</text>
         </view>
       </view>
+      <view wx:if="{{imageRemovalPending}}" class="field-hint">图片待移除，保存商品后生效。</view>
       <view class="field-hint">仅本店成员可见，用于快速认货</view>
     </view>
     <view class="muted margin-line accent-fg">单件毛利 ¥{{marginText}} · 毛利率 {{rateText}}</view>
@@ -212,4 +214,4 @@
     <button class="btn-primary save-btn js-pe-save" disabled="{{saving}}" bindtap="save">{{saving ? '保存中…' : '保存'}}</button>
   </view>
 </view>
-<confirm-dialog id="confirmDialog" />
+<confirm-dialog id="confirmDialog" large="{{true}}" />

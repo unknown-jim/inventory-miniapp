@@ -1,6 +1,7 @@
 
 <view class="page senior-page">
-  <view wx:if="{{processBlocked}}" class="card">本店尚未开通提前加工。</view>
+  <ledger-error wx:if="{{loadError}}" title="{{loadError.title}}" detail="{{loadError.text}}" retryable="{{loadError.retryable}}" bind:retry="onShow" />
+  <view wx:elif="{{processBlocked}}" class="card">本店尚未开通提前加工。</view>
   <block wx:else>
   <view wx:if="{{processRecordId}}" class="card"><view>{{finishedText}}</view><button class="btn-ghost" bindtap="openProcessRecord">查看加工流水</button></view>
   <view class="accent-hairline"></view>

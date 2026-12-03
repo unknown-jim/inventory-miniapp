@@ -1350,12 +1350,15 @@ async function listShops() {
 }
 
 async function createShop(name) {
+  const previousShop = getShopId()
   showBusy()
   try {
     const res = await request('createShop', { name: name }, { shopId: '' })
-    setShopMeta(res.shop.id, res.shop.name)
-    invalidateReady()
-    await ensureReady()
+    if (getShopId() === previousShop) {
+      setShopMeta(res.shop.id, res.shop.name)
+      invalidateReady()
+    }
+    // 建店已经提交。页面随后独立加载账本，加载失败不能把已成功的建店当成失败重做。
     return res.shop
   } finally {
     hideBusy()
@@ -1383,7 +1386,7 @@ async function renameShop(name) {
   showBusy()
   try {
     const res = await request('renameShop', { name: name }, { shopId: shopId })
-    setShopMeta(shopId, res.shop.name)
+    if (getShopId() === shopId) setShopMeta(shopId, res.shop.name)
     return res.shop
   } finally {
     hideBusy()
@@ -1398,6 +1401,7 @@ async function deleteShop() {
   showBusy()
   try {
     const res = await request('deleteShop', {}, { shopId: shopId })
+    if (getShopId() !== shopId) return res
     setShopMeta('', '')
     wx.removeStorageSync(ARCHIVE_KEY)
     wx.removeStorageSync(LAST_RESTORED_KEY)
@@ -1411,8 +1415,10 @@ async function deleteShop() {
 }
 
 async function listMembers() {
+  const shopId = getStatus().shopId
   await ensureReady()
-  const res = await request('listMembers', {})
+  if (getShopId() !== shopId) throw new Error('店铺已变更，请重新查看成员')
+  const res = await request('listMembers', {}, { shopId: shopId })
   return res
 }
 
@@ -1458,7 +1464,20 @@ async function removeMember(openid) {
 // 新账套，半成品账套不可达（服务端那边没切账套指针，O(1) 回滚）；加重试会把
 // 一次确定性的服务端拒绝（「本机账本有问题，没有上传：…」）重复三遍，
 // 收益不抵复杂度。
+let activeMigration = null
 async function migrateLocal() {
+  const shopId = getShopId()
+  if (!shopId) throw new Error('请选择店铺')
+  if (activeMigration) {
+    if (activeMigration.shopId === shopId) return activeMigration.promise
+    throw new Error('本机账本正在上传，请稍后再试')
+  }
+  const promise = uploadLocal(shopId)
+  activeMigration = { shopId: shopId, promise: promise }
+  try { return await promise } finally { activeMigration = null }
+}
+
+async function uploadLocal(shopId) {
   const pending = getPendingMigrate()
   if (!pending) {
     throw new Error('没有可上传的本机账本')
@@ -1492,7 +1511,7 @@ async function migrateLocal() {
         console.warn('[ledger] 本机账本里有找不到被退销售单的退货单，只能一次性上传',
           plan.orphanReturns.length)
       }
-      return finishMigrate(await request('migrateLocal', { ledger: pending }))
+      return finishMigrate(await request('migrateLocal', { ledger: pending }, { shopId: shopId }), shopId)
     }
     const token = uid()
     let res = null
@@ -1503,7 +1522,8 @@ async function migrateLocal() {
       // 四张表只在第一片发；之后服务端从 ledgers.importing.lists 取。
       if (i === 0) payload.ledger = lists
       if (final) payload.final = true
-      res = await request('migrateLocal', payload)
+      if (getShopId() !== shopId) throw new Error('店铺已变更，本机账本仍然保留')
+      res = await request('migrateLocal', payload, { shopId: shopId })
       // 老云函数不认 token，会把第一片当成整本收下并回 ledger。再往下发就是往一本
       // 已经切好的账套上撞「云上已有账本」，还不如当场停手——本机数据没删。
       if (!final && res && res.ledger) {
@@ -1513,7 +1533,7 @@ async function migrateLocal() {
     if (!res || !res.ledger) {
       throw new Error('账本没有全部上传成功，本机数据没有删，请重新上传')
     }
-    return finishMigrate(res)
+    return finishMigrate(res, shopId)
   } finally {
     hideBusy()
   }
@@ -1525,9 +1545,10 @@ async function migrateLocal() {
 // 但它同样必须排在**回写本地缓存之前**：回写失败就跳过 markMigrated 的话，云上已有
 // 账本、本机 pending 还在，重传永远撞「云上已有账本，不能再上传本机数据」，
 // 上传按钮永久失效。
-function finishMigrate(res) {
+function finishMigrate(res, shopId) {
+  if (!res || !res.ledger) throw new Error('账本没有全部上传成功，本机数据没有删，请重新上传')
   markMigrated()
-  settleResponse(res)
+  if (getShopId() === shopId) settleResponse(res)
   // 迁完之后流水在集合里，客户端要看就走 listRecords 分页取。
   // 这里标脏即可，不在提交之后再发一次可能失败的请求。
   mutationSeq += 1

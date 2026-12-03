@@ -144,7 +144,7 @@
   <!-- 稿 bottom-cta 4:1000：hairline + 62 高实心黑「保存」+ 34 安全区。本屏唯一实心块
        （稿 n4 4:649「保存 = 底部实心黑块（本屏唯一）」）。 -->
   <view class="save-bar">
-    <button class="btn-primary save-btn js-ce-save" disabled="{{saving}}" bindtap="save">{{saving ? '保存中…' : '保存'}}</button>
+    <button class="btn-primary save-btn js-ce-save" disabled="{{saving || removingCategory}}" bindtap="save">{{saving ? '保存中…' : '保存'}}</button>
   </view>
 </view>
 <confirm-dialog id="confirmDialog" />

@@ -15,6 +15,8 @@ module.exports = function registerPage(Page) {
       thumbText: '',
       hasSpecs: false,
       stockRows: [],
+      lowRows: [],
+      startingPrice: '',
       pageLoading: true,
       // `store.readyOrFailure()` 失败时屏上留的错误卡（稿 state/error 3:759 /
       // state/error/blocking（不可重试）4:1041）。`loadErrorText` 空串 = 没出错。
@@ -123,6 +125,9 @@ module.exports = function registerPage(Page) {
         productId: product.id,
         name: product.name,
         priceText: util.money(product.salePrice),
+        startingPrice: util.startingPriceText(product, skus.filter(sku => !sku.isBlank)),
+        lowRows: util.lowStockRows([product], skus),
+        imageFailed: this.data.image === product.image && this.data.imageFailed,
         metaText: this.metaTextOf(product, skus),
         image: product.image || '',
         thumbText: Array.from(String(product.name || ''))[0] || '品',
@@ -140,8 +145,8 @@ module.exports = function registerPage(Page) {
       wx.previewImage({ current: this.data.image, urls: [this.data.image] })
     },
 
-    // 商品图加载失败只换占位首字，不删 image，下次刷新还会再试（同商品列表）。
-    onThumbError() {
+    onThumbError(e) {
+      if (e.currentTarget.dataset.image !== this.data.image) return
       this.setData({ imageFailed: true })
     },
 
@@ -157,24 +162,46 @@ module.exports = function registerPage(Page) {
       navigation.navigateTo({ url: '/pages/purchase/purchase' })
     },
 
-    // 设计要求「调价」进编辑页并锚定价格区（售价/进价聚焦），锚定由后续批次补；
-    // 本批和「编辑商品」一样只做跳转，两个入口分开写便于到时候单独改。
     goPrice() {
-      navigation.navigateTo({ url: '/pages/product-edit/product-edit?id=' + this.data.productId })
+      navigation.navigateTo({ url: '/pages/product-edit/product-edit?id=' + encodeURIComponent(this.data.productId) + '&focus=price' })
     },
 
     goEditProduct() {
-      navigation.navigateTo({ url: '/pages/product-edit/product-edit?id=' + this.data.productId })
+      navigation.navigateTo({ url: '/pages/product-edit/product-edit?id=' + encodeURIComponent(this.data.productId) })
     },
 
-    // 库存全景的最终形态是底部调整 sheet，本批先接到现有数量调整页。
-    // title-row（库存修正门）和每格都落到同一个 adjust 入口。
+    goStockTake() {
+      navigation.navigateTo({ url: '/pages/stock-take/stock-take?id=' + encodeURIComponent(this.data.productId) })
+    },
+
+    goConvert() {
+      navigation.navigateTo({ url: '/pages/convert/convert?id=' + encodeURIComponent(this.data.productId) })
+    },
+
+    goProductRecords() {
+      const id = this.data.productId
+      if (this.route && this.route.indexOf('senior/') === 0) {
+        return navigation.navigateTo({ url: '/pages/records/records?productId=' + encodeURIComponent(id) })
+      }
+      const app = getApp()
+      app.setPendingRecordProduct({ id: id, bookKey: store.getBookKey() })
+      wx.switchTab({
+        url: '/pages/records/records',
+        fail() {
+          app.setPendingRecordProduct(null)
+          wx.showToast({ title: '未能打开商品流水，请重试', icon: 'none' })
+        }
+      })
+    },
+
     goProcess() {
       navigation.navigateTo({ url: '/pages/convert/convert?mode=process&id=' + encodeURIComponent(this.data.productId) })
     },
 
-    goAdjust() {
-      navigation.navigateTo({ url: '/pages/adjust/adjust?id=' + this.data.productId })
+    goAdjust(e) {
+      const skuId = e && e.currentTarget.dataset.sku
+      const scope = skuId ? '&skuId=' + encodeURIComponent(skuId) : ''
+      navigation.navigateTo({ url: '/pages/adjust/adjust?id=' + encodeURIComponent(this.data.productId) + scope })
     }
   })
 }

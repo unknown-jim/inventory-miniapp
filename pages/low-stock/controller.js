@@ -44,7 +44,7 @@ module.exports = function registerPage(Page) {
       this.setData({
         pageLoading: false,
         rows: rows,
-        summaryText: '共 ' + rows.length + ' 种低于预警线 · 点行进商品详情'
+        summaryText: '共 ' + rows.length + ' 项达到或低于预警线 · 点行进商品详情'
       })
     },
 
@@ -55,7 +55,7 @@ module.exports = function registerPage(Page) {
     },
 
     goDetail(e) {
-      navigation.navigateTo({ url: '/pages/product-detail/product-detail?id=' + e.currentTarget.dataset.id })
+      navigation.navigateTo({ url: '/pages/product-detail/product-detail?id=' + encodeURIComponent(e.currentTarget.dataset.id) })
     }
   })
 }

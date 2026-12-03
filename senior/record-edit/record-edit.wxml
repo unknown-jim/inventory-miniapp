@@ -1,9 +1,11 @@
 <view class="page senior-page">
   <view wx:if="{{recordState === 'loading'}}" class="card muted" role="status">正在读取流水…</view>
-  <view wx:elif="{{recordState !== 'ready'}}" class="card">
-    <view class="field-label">{{recordError}}</view>
-    <button wx:if="{{canRetryRecord}}" class="btn-ghost" bindtap="reloadRecord">重试</button>
+  <view wx:elif="{{recordState === 'completed'}}" class="card">
+    <view class="card-title" aria-live="polite">流水{{receiptMessage}}</view>
+    <button class="btn-primary gap-top" bindtap="leaveCompletedRecord">完成</button>
   </view>
+  <ledger-error wx:elif="{{recordState !== 'ready'}}" detail="{{recordError}}"
+    retryable="{{canRetryRecord}}" bind:retry="reloadRecord" />
   <block wx:else>
   <view class="accent-hairline"></view>
   <view class="card info-card accent-subtle info-card-accent">
@@ -54,9 +56,13 @@
           <view class="money-v accent-fg">¥{{amountText}}</view>
         </view>
         <view class="kv">
-          <view class="kv-k grow">实收</view>
+          <view class="kv-k grow">{{hasPrepayAdded ? '顾客交付' : '实收'}}</view>
           <view class="money-v accent-fg">¥{{paidAmount}}</view>
         </view>
+        <block wx:if="{{hasPrepayAdded}}">
+          <view class="kv"><view class="kv-k grow">本单结算</view><view class="money-v">¥{{settledText}}</view></view>
+          <view class="kv"><view class="kv-k grow">转入客户预收</view><view class="money-v">¥{{prepayAddedText}}</view></view>
+        </block>
         <view class="kv" wx:if="{{hasPrepayUsed}}">
           <view class="kv-k grow">抵预收</view>
           <view class="money-v accent-fg js-prepay-used">¥{{prepayUsedText}}</view>
@@ -80,7 +86,7 @@
       class="btn-primary collect-btn js-go-collect"
       bindtap="goCollect"
       hidden="{{showSlip}}"
-    >去收款 · 欠款 ¥{{debtNowAmountText}}</button>
+    >去收款 · 客户还欠 ¥{{collectibleText}}</button>
   </view>
   <view class="card money-card accent-subtle" wx:if="{{!editing && (isPay || isOpening)}}">
     <view class="kv">
@@ -108,6 +114,11 @@
       <view class="money-v accent-fg">¥{{amountText}}</view>
     </view>
   </view>
+  <view class="card money-card" wx:if="{{!editing && (isReturn || isPay) && settlementText}}">
+    <view class="kv-k">{{isReturn ? '退货去向' : '收款去向'}}</view>
+    <view class="note-body">{{settlementText}}</view>
+  </view>
+
   <view class="card note-card" wx:if="{{!editing && remark}}">
     <view class="kv-k">备注</view>
     <view class="note-body">{{remark}}</view>
@@ -322,4 +333,4 @@
   <canvas type="2d" id="slipCanvas" class="slip-canvas" style="width: {{slipCanvasWidth}}px; height: {{slipCanvasHeight}}px;"></canvas>
   </block>
 </view>
-<confirm-dialog id="confirmDialog" />
+<confirm-dialog id="confirmDialog" large="{{true}}" />

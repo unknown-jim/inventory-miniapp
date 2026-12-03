@@ -167,6 +167,7 @@ module.exports = function registerPage(Page) {
           this.openPay()
         }
       })
+      if (this.data.showPay) this.applyPay({})
       return this.reloadLedger()
     },
 
@@ -269,18 +270,12 @@ module.exports = function registerPage(Page) {
     ledgerRow(record) {
       const view = util.withRecordView(record)
       let sub = view.timeText
-      if (view.isOut) {
-        sub = view.timeText + ' · 应收 ¥' + view.amountText + ' · 实收 ¥' + view.paidText
-        const used = inventory.round2(inventory.toNumber(view.prepayUsed))
-        if (used > 0) sub += ' · 抵预收 ¥' + util.money(used)
-      } else if (view.isReturn) {
-        sub = view.timeText + ' · 货值 ¥' + view.amountText
-      } else if (view.isPay) {
-        const added = inventory.round2(inventory.toNumber(view.prepayAdded))
-        if (added > 0) sub = view.timeText + ' · 其中 ¥' + util.money(added) + ' 记预收'
+      if (view.isOut || view.isReturn) {
+        sub += ' · ' + view.amountLabel + ' ¥' + view.amountText
       } else if (view.isOpening) {
-        sub = view.timeText + ' · 上线前旧账'
+        sub += ' · 上线前旧账'
       }
+      if (view.settlementText) sub += ' · ' + view.settlementText
       return Object.assign(view, { subText: sub })
     },
 
@@ -354,7 +349,7 @@ module.exports = function registerPage(Page) {
       const next = Object.assign({}, this.data, patch || {})
       const receivable = inventory.round2(inventory.toNumber(next.receivable))
       const raw = String(next.payAmount == null ? '' : next.payAmount).trim()
-      const amount = raw === '' ? 0 : inventory.round2(raw)
+      const amount = util.validMoneyInput(raw) ? inventory.round2(raw) : 0
       const over = amount > receivable ? inventory.round2(amount - Math.max(0, receivable)) : 0
       const offset = inventory.round2(amount - over)
       const left = inventory.round2(Math.max(0, receivable - offset))
@@ -384,15 +379,24 @@ module.exports = function registerPage(Page) {
         payFeedback: feedback,
         payFeedbackOk: feedbackOk,
         // 稿：默认态 label 带金额、空值禁用态 label 只写「确认收款」
+        payReviewText: amount > 0 ? ('核对收款 · ¥' + util.money(amount)) : '核对收款',
         payConfirmText: amount > 0 ? ('确认收款 · ¥' + util.money(amount)) : '确认收款',
         payCanSubmit: amount > 0
       }))
     },
 
     async submitPay() {
-      if (!this.data.payCanSubmit || this.data.paySubmitting) return
-      if (this.reviewBooking && !(await this.reviewBooking('核对收款', [this.data.name,
-        '收款 ¥' + util.money(this.data.payAmount), this.data.payFeedback].filter(Boolean)))) return
+      if (!this.data.showPay || !this.data.payCanSubmit || this.data.paySubmitting) return
+      if (this.reviewBooking) {
+        const feedback = this.data.payFeedback
+        const amount = this.data.payAmount
+        const name = this.data.name
+        if (!(await this.reviewBooking('核对收款', [name, '收款 ¥' + util.money(amount), feedback].filter(Boolean)))) return
+        if (!this.data.showPay || amount !== this.data.payAmount || feedback !== this.data.payFeedback) {
+          wx.showToast({ title: '收款信息已更新，请重新核对', icon: 'none' })
+          return
+        }
+      }
       this.setData({ paySubmitting: true })
       try {
         // payload 只有这三个键，**多一个字段都不许加**：超收怎么拆是服务端的事
@@ -413,6 +417,7 @@ module.exports = function registerPage(Page) {
         let title = '已收款 ¥' + util.money(paid)
         if (added > 0) title += ' · 多收 ¥' + util.money(added) + ' 记预收'
         else if (!(this.data.receivable > 0)) title += ' · ' + this.data.name + '已清'
+        else title += ' · 还欠 ¥' + util.money(this.data.receivable)
         // 长文案用 icon: 'none'：success 图标那一档会把标题腰斩
         if (this.bookingDone) this.bookingDone('收款已记账', [title], [record])
         else wx.showToast({ title: title, icon: 'none' })
@@ -450,12 +455,12 @@ module.exports = function registerPage(Page) {
     applyOpening(patch) {
       const next = Object.assign({}, this.data, patch || {})
       const raw = String(next.openingAmount == null ? '' : next.openingAmount).trim()
-      const amount = raw === '' ? 0 : inventory.round2(raw)
+      const amount = util.validMoneyInput(raw) ? inventory.round2(raw) : 0
       this.setData(Object.assign({}, patch || {}, { openingCanSubmit: amount > 0 }))
     },
 
     async submitOpening() {
-      if (!this.data.openingCanSubmit || this.data.openingSubmitting) return
+      if (!this.data.showOpening || !this.data.openingCanSubmit || this.data.openingSubmitting) return
       if (this.reviewBooking && !(await this.reviewBooking('核对期初往来', [this.data.name,
         '期初欠款 ¥' + util.money(this.data.openingAmount)]))) return
       this.setData({ openingSubmitting: true })

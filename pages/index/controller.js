@@ -23,19 +23,13 @@ module.exports = function registerPage(Page) {
     return (Math.round((Number(profit) / base) * 1000) / 10) + '%'
   }
 
-  // 稿 card/流水行组 3:742 的行：左 tag、中「客户名 / 时间 · 商品 ×件数」、右带号金额。
-  // 正负号只给稿上有样张的两种：销售 3:575 是 +¥352.00、退货 3:574 是 −¥96.00。
-  // 进货 / 收款 / 期初 / 改规格 / 库存调整稿上没有样张，一律不加号，见 OQ-5。
-  // 那个减号是 U+2212 MINUS SIGN，与稿上一致，不是 ASCII 连字符。
   function recentView(record) {
     const item = util.withRecordView(record)
     const qty = (item.isOut || item.isReturn || item.isIn) && item.qtyText ? ' ×' + item.qtyText : ''
     const detail = item.productName + qty
-    const sign = item.isOut ? '+' : (item.isReturn ? '−' : '')
     return Object.assign({}, item, {
       rowTitle: item.customerText || detail,
-      rowSub: item.customerText ? (item.timeText + ' · ' + detail) : item.timeText,
-      amountSigned: sign + '¥' + item.amountText
+      rowSub: item.customerText ? (item.timeText + ' · ' + detail) : item.timeText
     })
   }
 

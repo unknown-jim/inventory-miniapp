@@ -23,6 +23,7 @@ module.exports = function registerPage(Page) {
       id: '',
       isEdit: false,
       saving: false,
+      removingCategory: false,
       name: '',
       names: [],
       nameInput: '',
@@ -51,6 +52,7 @@ module.exports = function registerPage(Page) {
         wx.showToast({ title: '种类不存在', icon: 'none' })
         return
       }
+      this.editBook = store.getBookKey()
       this.setData(this.withKind({
         id: category.id,
         isEdit: true,
@@ -184,7 +186,7 @@ module.exports = function registerPage(Page) {
     },
 
     async save() {
-      if (this.data.saving) return
+      if (this.data.saving || this.data.removingCategory) return
       this.setData({ saving: true })
       try {
         // 落盘的 productKind 直接读 withKind 维护的镜像，不再另算一遍——
@@ -225,25 +227,39 @@ module.exports = function registerPage(Page) {
     // 危险视觉因此落在三级里最轻的一档（红字链，稿 4:643），确认只做一层
     // （稿 n3 4:648 逐字「删除模板 danger 红 + 二次确认」，没有「输入名字确认」那半句）。
     async remove() {
-          const dlg = this.selectComponent('#confirmDialog')
-      const res = await dlg.open({
-        title: '删除种类「' + (this.data.name || '未命名种类') + '」？',
-        body: '只删模板，已经建好的商品不会动。删掉之后，新建商品时少一组待选项。',
-        confirmText: '删除',
-        cancelText: '取消',
-        confirmTone: 'danger',
-        note: '删除不可撤销。'
-      })
-      if (!res.confirm) return
-        try {
-          await store.deleteCategory(this.data.id)
-          wx.showToast({ title: '已删除', icon: 'success' })
-          setTimeout(function () {
-            wx.navigateBack()
-          }, 400)
-        } catch (error) {
-          util.showError(error)
+      if (this.data.saving || this.data.removingCategory) return
+      const book = store.getBookKey()
+      const category = store.getCategory(this.data.id)
+      if (!category || (this.editBook != null && this.editBook !== book)) return
+      this.setData({ removingCategory: true })
+      let deleted = false
+      try {
+        const res = await this.selectComponent('#confirmDialog').open({
+          title: '删除种类「' + category.name + '」？',
+          body: '只删模板，已经建好的商品不会动。删掉之后，新建商品时少一组待选项。',
+          confirmText: '删除', cancelText: '取消', confirmTone: 'danger', note: '删除不可撤销。'
+        })
+        if (!res.confirm) return
+        const latest = store.getCategory(category.id)
+        if (store.getBookKey() !== book || !latest || latest.name !== category.name) {
+          wx.showToast({ title: '模板已变化，请重新核对', icon: 'none' })
+          return
         }
+        await store.deleteCategory(category.id)
+        deleted = true
+        if (store.getBookKey() !== book) return
+        if (this.showActionReceipt) {
+          this.showActionReceipt('模板已删除', '已删除「' + category.name + '」。已经建好的商品仍然保留。',
+            '返回种类模板', '/senior/categories/categories')
+        } else {
+          wx.showToast({ title: '已删除', icon: 'success' })
+          navigation.returnAfterSave(this, '/pages/categories/categories')
+        }
+      } catch (error) {
+        util.showError(error)
+      } finally {
+        if (!deleted) this.setData({ removingCategory: false })
+      }
     }
   })
 }

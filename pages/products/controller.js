@@ -39,7 +39,7 @@ module.exports = function registerPage(Page) {
   //   待加工   在上面基础上加「 + 半成品」（3:819「3 个规格 + 半成品 · 库存 86」）
   //   无规格   只剩「库存 M」。稿上没有这一档样张。
   //
-  // 货号行（2026-09-01 新增，稿 sku 槽 19:32 / 19:33，夹在 name 与 meta 之间）：
+  // 货号行（可选，位于库存与规格之后）：
   //   文案就是「货号 」+ product.sku，和 product-detail.js 的 metaTextOf 同一句形。
   //   **sku 为空时给空串，由 wxml 的 wx:if 整行不渲染** —— 不是渲染空串、不是写「未填」。
   //   「未填」那个写法只属于销售 / 进货的选货弹层（那里一行必须有内容），列表卡不用它，
@@ -64,18 +64,15 @@ module.exports = function registerPage(Page) {
       if (inventory.isBlankProcess(product)) head += ' + 半成品'
     }
     const stockPart = '库存 ' + product.stock
-    let min = Number(product.salePrice) || 0
-    if (finished.length) {
-      min = Number(finished[0].salePrice) || 0
-      finished.forEach(function (item) {
-        const value = Number(item.salePrice) || 0
-        if (value < min) min = value
-      })
-    }
+    const low = inventory.isLowStock(product, skus)
+    const label = !low ? '' : (inventory.productHasSpecs(product) ? '有规格待补' : '低库存')
     return {
+      warningLabel: label,
+      specText: head,
+      stockText: '库存 ' + product.stock + ' 件',
       skuText: product.sku ? '货号 ' + product.sku : '',
       metaText: head ? (head + ' · ' + stockPart) : stockPart,
-      priceText: util.money(min)
+      priceText: util.startingPriceText(product, finished)
     }
   }
 
@@ -85,6 +82,8 @@ module.exports = function registerPage(Page) {
       // 稿 segment/default 3:584 的三档：全部 / 有半成品 / 低库存。
       // 旧的 onlyAlert 布尔换成这一个字段，取值只有 'all' / 'blank' / 'low'。
       filter: 'all',
+      needsShop: false,
+      longContent: false,
       list: [],
       pageLoading: true,
       // `store.readyOrFailure()` 失败时屏上留的错误卡（稿 state/error 3:759 /
@@ -100,6 +99,8 @@ module.exports = function registerPage(Page) {
     // （caption 7:269），B2 已按此新建 pages/low-stock。所以这里不再
     // consumePendingInventoryFilter；app.js 那三个方法本批**不删**，理由见规格 §4.6。
     async onShow() {
+      const request = (this.request || 0) + 1
+      this.request = request
       // 上一轮的错误卡先收掉：onShow 每次都跑，留着它会盖在这次取回来的数据上。
       if (this.data.loadErrorText) this.setData({ loadErrorTitle: '', loadErrorText: '', loadErrorRetry: false })
       if (!store.isReady()) this.setData({ pageLoading: true })
@@ -108,8 +109,11 @@ module.exports = function registerPage(Page) {
       // 同源，取舍写在 utils/store.js 的 readyOrFailure 上。报错仍然只报一次：
       // showError 在 store 里已经报过，这里只负责别把屏留成一张空列表。
       const failure = await store.readyOrFailure()
+      if (request !== this.request) return
       if (failure) {
+        const status = store.getStatus()
         this.setData({
+          needsShop: !failure.retryable && status.configured && !status.shopId,
           pageLoading: false,
           loadErrorTitle: failure.title,
           loadErrorText: failure.text,
@@ -117,6 +121,9 @@ module.exports = function registerPage(Page) {
         })
         return
       }
+      const book = store.getBookKey()
+      if (this.book && this.book !== book) this.setData({ keyword: '', filter: 'all' })
+      this.book = book
       this.refresh()
     },
 
@@ -135,20 +142,22 @@ module.exports = function registerPage(Page) {
         if (filter === 'blank') return inventory.isBlankProcess(item)
         return true
       })
+      const list = source.map(function (item) {
+        const view = cardViewOf(item, skus)
+        return Object.assign({}, item, view, {
+          lowStock: !!view.warningLabel,
+          tile: tileIndex(item.id),
+          thumbText: Array.from(String(item.name || ''))[0] || '品'
+        })
+      })
       this.setData({
         pageLoading: false,
-        list: source.map(function (item) {
-          const view = cardViewOf(item, skus)
-          // Array.from 按码位取首字：emoji 开头的商品名不会切出半个代理对
-          return Object.assign({}, item, {
-            lowStock: inventory.isLowStock(item, skus),
-            skuText: view.skuText,
-            metaText: view.metaText,
-            priceText: view.priceText,
-            tile: tileIndex(item.id),
-            thumbText: Array.from(String(item.name || ''))[0] || '品'
-          })
-        })
+        needsShop: false,
+        longContent: list.some(function (item) {
+          const nameUnits = Array.from(item.name || '').reduce((sum, ch) => sum + (ch.charCodeAt(0) > 255 ? 2 : 1), 0)
+          return nameUnits > 23 || item.priceText.length > 8
+        }),
+        list: list
       })
     },
 
@@ -166,28 +175,34 @@ module.exports = function registerPage(Page) {
     // 动态路径走「先建空对象再赋键」：对象字面量里写 ['list[' + i + ']'] 是计算属性，
     // 会被微信 babel 编成 @babel/runtime helper（tests/no-babel-helpers.test.js 禁）。
     onThumbError(e) {
-      const i = e.currentTarget.dataset.index
+      const target = e.currentTarget.dataset
+      const index = this.data.list.findIndex(item => item.id === target.id && item.image === target.image)
+      if (index < 0) return
       const patch = {}
-      patch['list[' + i + '].imageFailed'] = true
+      patch['list[' + index + '].imageFailed'] = true
       this.setData(patch)
+    },
+
+    clearConditions() {
+      this.setData({ keyword: '', filter: 'all' })
+      this.refresh()
+    },
+
+    goShop() {
+      navigation.navigateTo({ url: '/pages/shop/shop' })
     },
 
     goAdd() {
       navigation.navigateTo({ url: '/pages/product-edit/product-edit' })
     },
 
-    // 空态「从模板建档」。落点和「手动新增」暂时相同：建档页首卡本来就是种类模板 chips
-    // （product-edit.wxml:5-17），差的只是锚定到那张卡，而加锚点要改 product-edit 的入参，
-    // 那是 B5 的范围。两个入口分开写方法便于到时候单独改 —— 和 product-detail.js 的
-    // goPrice / goEditProduct 是同一个处理方式。
     goTemplate() {
-      navigation.navigateTo({ url: '/pages/product-edit/product-edit' })
+      navigation.navigateTo({ url: '/pages/product-edit/product-edit?focus=category' })
     },
 
     // 点卡片进只读详情；编辑入口在详情页（列表直进编辑容易误改，操作界面密度规则的裁定）。
-    // 这条路由 #93 就已经在了，本批一个字不改。
     goDetail(e) {
-      navigation.navigateTo({ url: '/pages/product-detail/product-detail?id=' + e.currentTarget.dataset.id })
+      navigation.navigateTo({ url: '/pages/product-detail/product-detail?id=' + encodeURIComponent(e.currentTarget.dataset.id) })
     }
   })
 }

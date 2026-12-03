@@ -526,6 +526,14 @@ async function tapWhen(page, selector) {
   await tap(page, selector)
 }
 
+async function captureUi(miniProgram, name) {
+  const dir = process.env.WECHAT_UI_SCREENSHOTS
+  if (!dir) return
+  const relative = path.relative(projectPath, path.resolve(dir))
+  assert.ok(relative.startsWith('..' + path.sep) || path.isAbsolute(relative), 'UI 截图须存到项目目录外，以免触发热重载')
+  fs.mkdirSync(dir, { recursive: true })
+  await withTimeout(miniProgram.screenshot({ path: path.join(dir, name + '.png') }), stepTimeout, name + ' 截图')
+}
 
 async function confirmDialogHost(page) {
   const host = await page.$('#confirmDialog')
@@ -1170,33 +1178,83 @@ async function backToTabRoot(miniProgram) {
 async function runSeniorMode(miniProgram) {
   step('从店铺设置切换大字版，查真实商品，带货进入销售，验证记忆与切回')
   const shop = await goto(miniProgram, 'navigateTo', '/pages/shop/shop', '店铺设置')
+  await checkDisplaySetting(miniProgram, shop, 'standard-shop')
   await settleBeforeRoute()
   await tapWhen(shop, '.display-setting')
   const settings = await waitForPage(miniProgram, 'senior/display/display', '界面模式')
   await settleBeforeRoute()
   await tapWhen(settings, '.js-senior-mode')
   const home = await waitForPage(miniProgram, 'senior/index/index', '大字工作台')
+  await waitForModePreference(miniProgram, home, 'senior')
   await settleBeforeRoute()
   await tapWhen(home, '.js-desk-products')
   const catalog = await waitForPage(miniProgram, 'senior/products/products', '大字商品')
   await waitFor(catalog, '.js-product-card', '大字版实账图卡')
-  const id = (await catalog.data()).list[0].id
+  await captureUi(miniProgram, 'senior-products')
+  const listed = (await catalog.data()).list
+  await typeInto(catalog, '.js-product-search', '不存在的验收条码XYZ', '无匹配商品', 'keyword')
+  assert.strictEqual(await textOf(catalog, '.empty-title', '商品空态'), '没有匹配的商品')
+  await captureUi(miniProgram, 'senior-products-empty')
+  await tapWhen(catalog, '.js-clear-product-search')
+  await waitForData(catalog, d => d.keyword === '' && d.list.length === listed.length, '清除后恢复商品列表')
+  const target = listed.find(row => row.sku)
+  assert.ok(target, '示例商品应有可搜索的货号')
+  await typeInto(catalog, '.js-product-search', target.sku, '按货号搜索', 'keyword')
+  await waitForData(catalog, d => d.list.length === 1 && d.list[0].id === target.id, '货号只命中指定商品')
+  const id = target.id
+  await settleBeforeRoute()
   await tap(catalog, '.js-product-card')
   const detail = await waitForPage(miniProgram, 'senior/product-detail/product-detail', '大字商品详情')
   await settleBeforeRoute()
-  await tapWhen(detail, '.js-detail-sale')
+  await tapWhen(detail, '.js-detail-records')
+  const records = await waitForPage(miniProgram, 'senior/records/records', '当前商品的流水')
+  await waitForData(records, d => d.loaded && d.productId === id, '查流水保留所选商品')
+  assert.ok((await records.data()).visibleList.every(row => row.productIds.includes(id)), '商品流水只显示该商品的单据')
+  await goBackTo(miniProgram, '回到同一商品详情')
+  const sameDetail = await waitForPage(miniProgram, 'senior/product-detail/product-detail', '原商品详情')
+  await waitForData(sameDetail, d => d.productId === id, '返回同一件商品')
+  await captureUi(miniProgram, 'senior-product-detail')
+  await settleBeforeRoute()
+  await tapWhen(sameDetail, '.js-detail-sale')
   const sale = await waitForPage(miniProgram, 'senior/sale/sale', '大字卖货开单')
   await waitFor(sale, async function () { return (await sale.data()).productId === id }, '自动选中当前商品')
   const restored = await goto(miniProgram, 'reLaunch', '/pages/index/index', '重新进入后保留大字模式', 'senior/index/index')
   await settleBeforeRoute()
   await tapWhen(restored, '.js-desk-shop')
   const seniorShop = await waitForPage(miniProgram, 'senior/shop/shop', '大字店铺设置')
+  await checkDisplaySetting(miniProgram, seniorShop, 'senior-shop')
   await settleBeforeRoute()
   await tapWhen(seniorShop, '.display-setting')
   const again = await waitForPage(miniProgram, 'senior/display/display', '返回界面模式')
   await settleBeforeRoute()
   await tapWhen(again, '.js-standard-mode')
-  await waitForPage(miniProgram, 'pages/index/index', '切回标准看板')
+  const standardHome = await waitForPage(miniProgram, 'pages/index/index', '切回标准看板')
+  await waitForModePreference(miniProgram, standardHome, 'standard')
+  // 首访判定在 senior-ui.test.js 验证。此处独立测提示可见时微信原生按钮的尺寸和关闭操作。
+  await standardHome.setData({ displayHint: true })
+  await waitFor(standardHome, '.hint-switch', '首访提示的切换按钮')
+  const switchButton = await (await standardHome.$('.hint-switch')).size()
+  const closeButton = await (await standardHome.$('.hint-close')).size()
+  assert.ok(Math.abs(switchButton.width - 72) < 1 && switchButton.height >= 48, '切换按钮应为 72×48px')
+  assert.ok(Math.abs(closeButton.width - 52) < 1 && closeButton.height >= 48, '关闭按钮应为 52×48px')
+  await captureUi(miniProgram, 'standard-first-hint')
+  await tapWhen(standardHome, '.hint-close')
+  await waitForData(standardHome, data => !data.displayHint, '手动关闭首访提示')
+}
+
+async function waitForModePreference(miniProgram, page, expected) {
+  await waitFor(page, async () => {
+    const stored = await miniProgram.evaluate(function () { return wx.getStorageSync('inventory_display_mode') })
+    return stored === expected
+  }, '切版成功后保存本机偏好 ' + expected)
+}
+
+async function checkDisplaySetting(miniProgram, page, name) {
+  await waitFor(page, '.display-setting', '界面模式常驻入口')
+  const row = await (await page.$('.display-setting')).size()
+  const screen = await page.size()
+  assert.ok(row.width > screen.width * 0.85, '界面模式整行可点，当前模式与标题应并排显示')
+  await captureUi(miniProgram, name)
 }
 
 async function seedFromHome(miniProgram) {
@@ -1805,10 +1863,19 @@ async function runSalePickerAndSlip(miniProgram) {
   await tapWhen(sale, '.js-paid-row')
   await waitFor(sale, '.js-paid-none', '出现 .js-paid-none')
 
-  // 默认收满：实收（现金）+ 预收抵扣 == 应收。**不能直接断言 paidAmount === amountText**
-  // ——这个客户如果有预收余额，抵扣默认是开着的，现金那一格就只有差额（G1 契约
-  // n-预收抵扣 7:428「刚打开实收 sheet 默认抵扣开」）。
+  // 未选择抵预收时，现金默认收满；点抵扣才从应收中减去可用余额。
   const fullPaid = await sale.data()
+  assert.strictEqual(Number(fullPaid.prepayUsed), 0, '开单不应自动花掉客户的预收')
+  if (fullPaid.customerPrepay > 0) {
+    await tapWhen(sale, '.js-paid-prepay')
+    await waitFor(sale, async function () {
+      const draft = await sale.data()
+      return draft.prepayUsed > 0 &&
+        Math.round((Number(draft.paidAmount) + Number(draft.prepayUsed)) * 100) === Math.round(Number(draft.amountText) * 100)
+    }, '选择抵预收后显示现金余款')
+    await tapWhen(sale, '.js-prepay-off')
+    await waitFor(sale, async function () { return Number((await sale.data()).prepayUsed) === 0 }, '收回抵扣选择')
+  }
   assert.strictEqual(
     Math.round((Number(fullPaid.paidAmount) + Number(fullPaid.prepayUsed)) * 100),
     Math.round(Number(fullPaid.amountText) * 100),
@@ -3066,8 +3133,7 @@ async function runAdjust(miniProgram) {
 
   const adjust = await goto(miniProgram, 'navigateTo',
     '/pages/adjust/adjust?id=' + target.id, '库存调整页')
-  // adjust 没有 pageLoading 字段（automator-contract 的 NO_PAGE_LOADING 钉着），
-  // 所以等的是它自己的业务字段。
+  await waitPageReady(adjust)
   await waitForData(adjust, function (d) {
     return d && d.productId === target.id
   }, '调整页读到了商品')
@@ -3081,6 +3147,8 @@ async function runAdjust(miniProgram) {
     return d.direction === 'out'
   }, '方向切到出库')
   await typeInto(adjust, '.js-adjust-qty', qty, '调整数量', 'qty')
+  assert.strictEqual(await textOf(adjust, '.js-adjust-preview', '调整前后件数预览'),
+    '当前 ' + target.stock + ' 件 → 调整后 ' + (target.stock - qty) + ' 件')
   const beforeRecords = await readRecords(miniProgram)
   await tapWhen(adjust, '.js-adjust-submit')
   const record = await waitForNewRecord(miniProgram, 'adjust_out', beforeRecords, '确认调整')
@@ -3302,6 +3370,10 @@ async function runProductDetail(miniProgram) {
 
   const products = await goto(miniProgram, 'switchTab', '/pages/products/products', '商品页')
   await waitPageReady(products)
+  const searchSize = await (await products.$('.js-product-search')).size()
+  const addSize = await (await products.$('.js-product-add')).size()
+  assert.ok(searchSize.width > addSize.width, '商品搜索框应宽于新增按钮')
+  await captureUi(miniProgram, 'standard-products')
   await typeInto(products, '.js-product-search', '短袖', '商品搜索', 'keyword')
   await waitForData(products, function (d) {
     return d.list && d.list.length === 1 && d.list[0].id === target.id
@@ -3661,14 +3733,15 @@ async function runCategories(miniProgram) {
     const hit = lists.categories.find(function (item) { return item.id === first.id })
     return !!(hit && hit.names.indexOf(newName) >= 0)
   }, '保存后账本里这个种类多出「' + newName + '」这条待选项')
-  await waitForPage(miniProgram, 'pages/categories/categories', '保存后退回种类列表')
+  const savedList = await waitForPage(miniProgram, 'pages/categories/categories', '保存后退回种类列表')
   const savedCat = afterEdit.categories.find(function (item) { return item.id === first.id })
   assert.ok(savedCat && savedCat.names.indexOf(newName) >= 0,
     '保存之后账本里这个种类没有「' + newName + '」这条待选项：'
       + JSON.stringify(savedCat && savedCat.names))
 
   // 新增一个，再删掉：把「建 / 删」这条路径也走一遍，同时把账本还原成种子的样子。
-  await tapWhen(list, '.js-category-add')
+  await settleBeforeRoute()
+  await tapWhen(savedList, '.js-category-add')
   const fresh = await waitForPage(miniProgram, 'pages/category-edit/category-edit', '种类编辑页（新增）')
   await waitForData(fresh, function (d) {
     return d && d.isEdit === false
@@ -3922,7 +3995,12 @@ async function run() {
     await seedFromHome(miniProgram)
     for (let i = 0; i < STEPS.length; i++) {
       if (only.length && only.indexOf(STEPS[i][0]) < 0) continue
-      await STEPS[i][1](miniProgram)
+      try {
+        await STEPS[i][1](miniProgram)
+      } catch (error) {
+        await captureUi(miniProgram, 'failed-' + STEPS[i][0]).catch(failure => step('失败场景截图：' + errText(failure)))
+        throw error
+      }
     }
   })(), runTimeout, '整轮 UI 用例')
   // 触底加载验到了哪一层，最后一行说清楚，别让人翻日志猜。
@@ -4230,7 +4308,7 @@ reWaitForPage.lastIndex = 0
 while ((hit = reWaitForPage.exec(routeSource)) !== null) waitForPageTargets.push(hit[1])
 assert.strictEqual(
   waitForPageTargets.length,
-  37, // 大字模式完整往返增加 8 个经点击进入的落点
+  39, // 大字版往返含商品详情进入商品流水及返回详情的两个落点
   // 4 处是最早的 tap 跳转；3 处是「记一笔」面板三个 picker 的落点
   //（customer-edit / sale-return / adjust）—— 面板的全部意义就是把人送到这三页；
   // 20 处是 2026-08-31 那一批新覆盖（进货 / 退货 / 库存调整 / 换规格 /
@@ -4239,7 +4317,7 @@ assert.strictEqual(
   // runStockTake 里用 waitForPage(miniProgram, 'pages/index/index', ...) 验这个退栈。
   // 1 处是 2026-09-05 新增的 runSaleRefillAfterReprice（G321，档价改了销售页要跟上）：
   // 点「＋ 新增商品」压一个页盖住销售页，确认落点，再退回来触发 onShow。
-  '自检：waitForPage 的字面量调用点应当正好 37 处，实为 '
+  '自检：waitForPage 的字面量调用点应当正好 39 处，实为 '
     + waitForPageTargets.length + ' 处：' + JSON.stringify(waitForPageTargets)
     + ' —— 数目对不上说明要么正则失效了（钉子④是假绿的），要么调用点增减了，两种都要人看一眼'
 )

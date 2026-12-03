@@ -18,12 +18,15 @@
   position: relative;
   width: 600rpx;
   max-width: 100%;
+  max-height: 100%;
   box-sizing: border-box;
   padding: 40rpx;
   background: var(--color-bg-card);
   border-radius: 32rpx;
   box-shadow: 0 16rpx 48rpx rgba(15, 20, 26, 0.16);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
 }
 
 .cd-card > .accent-hairline {
@@ -73,6 +76,14 @@
   line-height: 1.4;
 }
 
+.cd-stacked {
+  width: 686rpx;
+}
+.cd-stacked .cd-impact { padding: 0; background: transparent; }
+.cd-stacked .cd-impact-line { font-size: var(--fs-body); color: var(--color-text-primary); margin-bottom: 12rpx; }
+.cd-stacked .cd-note { color: var(--color-text-muted); }
+.cd-stacked .cd-btn-row { flex-direction: column; gap: 16rpx; }
+.cd-stacked .cd-btn { flex: none; width: 100%; }
 .cd-input-wrap {
   margin-top: 24rpx;
 }
@@ -105,6 +116,28 @@
 }
 .cd-btn::after {
   border: none;
+}
+
+.cd-large {
+  --fs-caption: 16px;
+  --fs-body: 18px;
+  --fs-title: 22px;
+  --tap-md: 50px;
+}
+.cd-large .cd-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: auto;
+  min-height: 48px;
+  padding: 8px;
+  line-height: 1.4;
+  white-space: normal;
+}
+.cd-large .cd-btn-confirm { min-height: 56px; }
+@media (max-width: 340px) {
+  .cd-large .cd-btn-row { flex-direction: column; }
+  .cd-large .cd-btn { flex: none; width: 100%; }
 }
 
 .cd-btn-cancel {

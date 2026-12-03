@@ -2,6 +2,11 @@ const register = require('../../pages/index/controller')
 const navigation = require('../../utils/ui-navigation')
 
 register(function (definition) {
+  const load = definition.onLoad
+  definition.onLoad = function (query) {
+    navigation.confirmVersionArrival('senior', query)
+    if (load) return load.call(this, query)
+  }
   definition.goProducts = function () { navigation.navigateTo({ url: '/pages/products/products' }) }
   definition.goCustomers = function () { navigation.navigateTo({ url: '/pages/customers/customers' }) }
   definition.goRecords = function () { navigation.navigateTo({ url: '/pages/records/records' }) }

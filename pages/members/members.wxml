@@ -45,7 +45,7 @@
             />
           </view>
           <view class="action-strip">
-            <button class="btn-primary" data-openid="{{item.openid}}" bindtap="saveDisplayName">保存</button>
+            <button class="btn-primary" data-openid="{{item.openid}}" disabled="{{memberWorking}}" bindtap="saveDisplayName">保存</button>
             <button class="btn-ghost" bindtap="cancelEditName">取消</button>
           </view>
         </view>
@@ -72,7 +72,7 @@
             wx:if="{{isOwner && !item.isMe}}"
             class="row-link danger js-member-remove"
             data-openid="{{item.openid}}"
-            bindtap="removeMember"
+            disabled="{{memberWorking}}" bindtap="removeMember"
           >移出</view>
         </view>
       </view>
@@ -110,7 +110,7 @@
       <view class="cta-hold"></view>
       <view class="cta-bar">
         <view class="cta-inner">
-          <button class="btn-primary js-member-add" bindtap="addMember">添加店员</button>
+          <button class="btn-primary js-member-add" disabled="{{memberWorking}}" bindtap="addMember">添加店员</button>
         </view>
       </view>
     </block>

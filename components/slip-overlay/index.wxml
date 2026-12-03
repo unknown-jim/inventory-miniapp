@@ -41,9 +41,13 @@
       <text class="slip-val">{{slip.remark}}</text>
     </view>
     <view class="slip-row">
-      <text class="muted">实收</text>
+      <text class="muted">{{slip.hasPrepayAdded ? '本单结算' : '实收'}}</text>
       <text class="slip-val js-slip-paid">¥{{slip.paidText}}</text>
     </view>
+    <block wx:if="{{slip.hasPrepayAdded}}">
+      <view class="slip-row"><text class="muted">顾客交付</text><text class="slip-val">¥{{slip.cashReceivedText}}</text></view>
+      <view class="slip-row"><text class="muted">转入客户预收</text><text class="slip-val">¥{{slip.prepayAddedText}}</text></view>
+    </block>
     <view class="slip-row" wx:if="{{slip.hasPrepayUsed}}">
       <text class="muted">预收抵扣</text>
       <text class="slip-val js-slip-prepay">¥{{slip.prepayUsedText}}</text>

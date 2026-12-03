@@ -25,7 +25,9 @@
   box-sizing: border-box;
   width: 100%;
   max-height: 80vh;
-  padding: var(--space-md) var(--space-xl) 56rpx;
+  padding: var(--space-md) var(--space-xl);
+  padding: var(--space-md) var(--space-xl) max(var(--space-md), env(safe-area-inset-bottom));
+  overflow-y: auto;
   background: var(--color-bg-card);
   border-radius: 24rpx 24rpx 0 0;
   box-shadow: 0 8rpx 24rpx rgba(15, 20, 26, 0.06);
@@ -35,6 +37,10 @@
    本面板的点击关闭通道是底部「取消」和遮罩，两个都吃满 44）。稿上这根条
    只有 4px 高，纯按稿做划不中，所以外框上下各留 16rpx 透明 padding 撑成
    40rpx，并把 sheet 的上内边距从 32rpx 收到 16rpx 抵掉，条的落点与稿差 2px 内。 */
+.rs-picker-sheet {
+  gap: var(--space-sm);
+}
+
 .rs-grabber-wrap {
   display: flex;
   justify-content: center;
@@ -266,8 +272,11 @@
 /* ---- 取消：三条关闭通道里唯一的点击目标，热区吃满 44 ---- */
 
 .rs-cancel {
-  height: var(--tap-min);
-  line-height: var(--tap-min);
+  flex: none;
+  min-height: max(44px, var(--tap-min));
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: var(--fs-body);
   color: var(--color-neutral-600);
   text-align: center;

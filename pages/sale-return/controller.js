@@ -34,67 +34,15 @@ module.exports = function registerPage(Page) {
     return Number(raw)
   }
 
-  // 本次退货里能冲掉多少「这张单还没收到的钱」。
-  //
-  // 【为什么客户端敢算这一格】它逐字复用服务端 returnCashRefund 的前两步，而这两步
-  // 用到的量全部由**已导出**的纯函数给出：
-  //     D（本单欠款基准）      = 单据金额 − inventory.creditedAmount(销售单)
-  //     O（除本次以外已退货值） = inventory.returnedAmountOfSale(销售单)
-  //     left = D − O
-  //     冲欠款 = left <= 0 ? 0 : min(left, 本次退货额)
-  // 与 utils/inventory.js:1067-1069 的 debt / left / beyondDebt 取补即同一式子。
-  // 两个前提各自成立：
-  //   · creditedAmount 只读 amount / paidAmount / prepayUsed / prepayRefund，与已退货值
-  //     无关，所以「补丁前的销售单」算出的 D 和服务端「补丁后的销售单」算出的 D 相同；
-  //   · 服务端传的 othersReturned = returnedAmountOfSale(补丁后) − 本次退货额，正是
-  //     returnedAmountOfSale(补丁前)。
-  //
-  // 【为什么到此为止】再往下把「冲不掉的那部分」拆成 退现金 / 回预收 要走
-  // splitBeyondDebt，而它和 returnCashRefund **都没有 module.exports**。在页面里抄一份
-  // 就成了同一条规则的第三份实现 —— utils/inventory.js:1041 的注释点名过这件事
-  //（单条 append 和整组重算必须共用同一份定义，否则两条路会算出两套数）。
-  // 所以拆分只在两种情况下说死：销售单没用过预收时冲不掉的必然全是现金（prepayLeft
-  // 恒为 0）；用过预收时预览只说「退款」，真值以提交后服务端回传的单头为准。
-  function splitPreview(sale, amount) {
-    const amt = inventory.round2(amount)
-    if (!sale || amt <= 0) {
-      return { amount: amt > 0 ? amt : 0, offset: 0, beyond: amt > 0 ? amt : 0 }
-    }
-    const debt = inventory.round2(
-      inventory.toNumber(sale.amount) - inventory.creditedAmount(sale)
-    )
-    const left = inventory.round2(debt - inventory.returnedAmountOfSale(sale))
-    const offset = left <= 0 ? 0 : (left >= amt ? amt : left)
-    const rounded = inventory.round2(offset)
-    return { amount: amt, offset: rounded, beyond: inventory.round2(amt - rounded) }
-  }
-
-  // 销售单用过预收时的去向说明。不硬报现金数的理由见 splitPreview 上方。
-  const PREPAY_NOTE = '退款先退现金，现金不够的部分回抵这张单用掉的预收；实际拆分以提交结果为准。'
-
-  // 预览措辞。稿 4:284 与措辞样张 7:352 的拼装规则（caption 7:351 原话：
-  // 「先冲本单欠款再退现金；欠款冲完则省略「冲欠款」段」）：
-  //   · 冲欠款 > 0 且冲不掉 > 0 —— 样张 B 7:358 逐字：
-  //       本次退货 ¥96.00 · 先冲欠款 ¥84.00，再退现金 ¥12.00
-  //   · 冲欠款 = 0            —— 样张 A 7:353 逐字：
-  //       本次退货 ¥128.00 · 本单欠款已冲完，退现金 ¥128.00
-  //   · 冲不掉 = 0（全额冲欠款）—— 稿上没有样张，按同一条规则镜像推出来：
-  //       本次退货 ¥50.00 · 冲欠款 ¥50.00
-  //     「冲欠款」这个词取自退货① toast 13:322 的原文，不新造词。
-  // 冲欠款那一格用 text/debt 红（稿 7:362 绑 $7:346）。
-  function previewOf(split, prepayUsed) {
-    const parts = [{ t: '本次退货 ', a: '¥' + util.money(split.amount), debt: false }]
-    if (split.amount <= 0) return parts
-    const cashWord = prepayUsed > 0 ? '退款 ' : '退现金 '
-    if (split.beyond <= 0) {
-      parts.push({ t: ' · 冲欠款 ', a: '¥' + util.money(split.offset), debt: true })
-    } else if (split.offset > 0) {
-      parts.push({ t: ' · 先冲欠款 ', a: '¥' + util.money(split.offset), debt: true })
-      parts.push({ t: '，再' + cashWord, a: '¥' + util.money(split.beyond), debt: false })
-    } else {
-      parts.push({ t: ' · 本单欠款已冲完，' + cashWord, a: '¥' + util.money(split.beyond), debt: false })
-    }
-    return parts
+  // 预览与云端按同一顺序分配：冲本单欠款、退已收现金、回到预收余额。
+  function returnPreview(sale, amount) {
+    const refund = inventory.returnCashRefund(sale, amount, inventory.returnedAmountOfSale(sale))
+    const offset = inventory.round2(amount - refund.cash - refund.prepayRefund)
+    const parts = [{ t: '本次退货 ', a: '¥' + util.money(amount), debt: false }]
+    if (offset > 0) parts.push({ t: ' · 冲欠款 ', a: '¥' + util.money(offset), debt: true })
+    if (refund.cash > 0) parts.push({ t: ' · 退现金 ', a: '¥' + util.money(refund.cash), debt: false })
+    if (refund.prepayRefund > 0) parts.push({ t: ' · 回预收 ', a: '¥' + util.money(refund.prepayRefund), debt: false })
+    return { parts: parts, returnsPrepay: refund.prepayRefund > 0 }
   }
 
   // 完成 toast。**这里读的是服务端刚写进去的退货单单头，不是屏上的预览** ——
@@ -247,15 +195,15 @@ module.exports = function registerPage(Page) {
       })
       const hasReturns = next.some(line => line.canDec)
       const amount = inventory.round2(sum)
-      const prepayUsed = inventory.round2(inventory.toNumber(sale && sale.prepayUsed))
-      const split = splitPreview(sale, amount)
+      const preview = returnPreview(sale, amount)
       return {
         lines: next,
         canSubmit: hasReturns,
         // 稿 4:270 的 label「确认退货 · ¥128.00」；没得退时退回 08b 禁用样张的「确认退货」。
         submitText: hasReturns ? ('确认退货 · ¥' + util.money(amount)) : '确认退货',
-        previewParts: previewOf(split, prepayUsed),
-        previewNote: (prepayUsed > 0 && split.beyond > 0) ? PREPAY_NOTE : ''
+        previewParts: preview.parts,
+        returnsPrepay: preview.returnsPrepay,
+        previewNote: preview.returnsPrepay ? '回到客户预收的部分，下次开单时可抵扣。' : ''
       }
     },
 
@@ -333,14 +281,26 @@ module.exports = function registerPage(Page) {
         wx.showToast({ title: '请先填退货数量', icon: 'none' })
         return
       }
-      if (this.reviewBooking) {
-        const rows = this.data.lines.filter(line => parseQty(line.qty) > 0)
-          .map(line => line.productName + ' ' + line.specText + '，退 ' + line.qty + ' 件')
-        this.data.previewParts.forEach(item => rows.push(item.t + ' ' + item.a))
-        if (!(await this.reviewBooking('核对退货', rows))) return
-      }
       this.setData({ submitting: true })
       try {
+        const breakdown = this.data.previewParts.map(item => item.t.replace(/^ · /, '') + item.a)
+        if (this.reviewBooking) {
+          const rows = this.data.lines.filter(line => parseQty(line.qty) > 0)
+            .map(line => line.productName + ' ' + line.specText + '，退 ' + line.qty + ' 件')
+          if (!(await this.reviewBooking('核对退货', rows.concat(breakdown)))) {
+            this.setData({ submitting: false })
+            return
+          }
+        } else if (this.data.returnsPrepay) {
+          const result = await this.selectComponent('#refundDialog').open({
+            title: '核对退款去向', body: this.data.customerName + ' · ' + this.data.docNoText,
+            stackedActions: true, impactLines: breakdown, confirmText: '确认退货', cancelText: '返回修改', confirmTone: 'action'
+          })
+          if (!result.confirm) {
+            this.setData({ submitting: false })
+            return
+          }
+        }
         const created = await store.addReturn({
           items: items,
           remark: this.data.remark

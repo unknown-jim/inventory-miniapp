@@ -117,9 +117,11 @@ module.exports = function registerPage(Page) {
       summaryHint: '还没加商品',
       sheetTitle: '实收 · 散客',
       confirmText: '确认实收 ¥0.00',
+      saleConfirmText: '确认销售',
       walkinDisabled: false,
 
       showPaid: false,
+      submitting: false,
       showCart: false,
       showPicker: false,
       showCustomerPicker: false,
@@ -199,7 +201,7 @@ module.exports = function registerPage(Page) {
       if (selectedCustomerId) {
         this.selectCustomer(selectedCustomerId)
       } else if (this.data.customerId) {
-        this.selectCustomer(this.data.customerId)
+        this.selectCustomer(this.data.customerId, true)
       } else {
         this.applySettle({})
       }
@@ -226,7 +228,9 @@ module.exports = function registerPage(Page) {
     settlePatch(over) {
       const d = Object.assign({}, this.data, over || {})
       const list = d.cart || []
-      const due = this.cartDue(list)
+      // 确认销售也会包含正在填写的有效明细；弹层和底栏要看到同一张单。
+      const orderLines = d.canAdd ? this.combinedLines(this.currentLines().lines, list) : list
+      const due = this.cartDue(orderLines)
       const prepayBal = inventory.round2(inventory.toNumber(d.customerPrepay))
       const prepayUsed = (d.prepayOn && d.customerId && prepayBal > 0 && due > 0)
         ? inventory.round2(Math.min(due, prepayBal))
@@ -240,17 +244,17 @@ module.exports = function registerPage(Page) {
       const over1 = debt < 0 ? inventory.round2(-debt) : 0
       const shortfall = debt > 0 ? debt : 0
       const who = d.customerId ? d.customerName : WALKIN_NAME
-      const qtyTotal = inventory.round2(list.reduce(function (sum, item) {
+      const qtyTotal = inventory.round2(orderLines.reduce(function (sum, item) {
         return sum + inventory.toNumber(item.qty)
       }, 0))
 
       let blocked = false
       let danger = false
       let feedback = ''
-      if (paid < 0) {
+      if (d.paidTouched && !util.validMoneyInput(paidText)) {
         blocked = true
         danger = true
-        feedback = '实收不能为负数'
+        feedback = '请填有效金额，最多两位小数；没收到可填 0'
       } else if (prepayUsed > 0 && over1 > 0) {
         // 服务端 utils/inventory.js:1853 会抛「已抵扣预收，实收不能超过 X」。
         // 一张单不要既抵预收又转预收，所以在这里就拦住，不把错误留给云函数。
@@ -280,9 +284,9 @@ module.exports = function registerPage(Page) {
 
       // 底栏压缩句。稿 hint 7:20「未收 ¥84.00 · 预收未用」与散客变体 7:342「未收 ¥84.00 · 先选客户」。
       let summary
-      if (!list.length) {
+      if (!orderLines.length) {
         summary = '还没加商品'
-      } else if (blocked && !d.customerId) {
+      } else if (blocked && !d.customerId && util.validMoneyInput(paidText)) {
         summary = (shortfall > 0 ? '未收 ¥' + util.money(shortfall) : '多收 ¥' + util.money(over1)) + ' · 先选客户'
       } else if (blocked) {
         summary = feedback
@@ -304,12 +308,13 @@ module.exports = function registerPage(Page) {
         amountText: util.money(due),
         qtyTotal: qtyTotal,
         cartHead: list.length
-          ? ('销售清单 · ' + list.length + ' 种 · 共 ' + qtyTotal + ' 件')
+          ? ('销售清单 · ' + list.length + ' 种 · 共 ' + inventory.round2(list.reduce((sum, row) => sum + inventory.toNumber(row.qty), 0)) + ' 件')
           : '销售清单',
         paidAmount: paidText,
         prepayUsed: prepayUsed,
         prepayUsedText: util.money(prepayUsed),
         prepayText: util.money(prepayBal),
+        availableToApplyText: util.money(Math.min(due, prepayBal)),
         cashDueText: util.money(cashDue),
         debtText: util.money(shortfall),
         hasNewDebt: shortfall > 0,
@@ -320,7 +325,8 @@ module.exports = function registerPage(Page) {
         paidBlocked: blocked,
         summaryHint: summary,
         sheetTitle: '实收 · ' + who,
-        confirmText: '确认实收 ¥' + util.money(paid < 0 ? 0 : paid),
+        saleConfirmText: !blocked && orderLines.length ? '确认销售 · ¥' + util.money(paid) : '确认销售',
+        confirmText: blocked ? '确认实收' : '确认实收 ¥' + util.money(paid),
         // 稿 7:324：实收 ≠ 应收时散客置灰不可选（与 sheet 内禁用确认钮成双闸）
         walkinDisabled: shortfall > 0 || over1 > 0
       }
@@ -389,16 +395,26 @@ module.exports = function registerPage(Page) {
         wx.showToast({ title: '请先加入商品', icon: 'none' })
         return
       }
+      const before = {}
+      for (const key of ['paidAmount', 'paidTouched', 'prepayOn', 'customerId', 'customerName', 'customerPhone',
+        'customerAddress', 'customerSub', 'customerMeta', 'customerPrepay']) before[key] = this.data[key]
+      this._beforePaid = { fields: before, beforeCredit: this._beforeCredit }
       this.setData({ showPaid: true, showCart: false, showPicker: false, showCustomerPicker: false })
     },
 
     closePaid() {
-      this.setData({ showPaid: false })
+      const before = this._beforePaid
+      this._beforePaid = null
+      if (before) {
+        this._beforeCredit = before.beforeCredit
+        this.applySettle(Object.assign({ showPaid: false }, before.fields))
+      } else this.setData({ showPaid: false })
     },
 
     // 稿 7:508：确认实收只是把 sheet 里的数收下并关掉，真正记账是底栏「确认销售」。
     confirmPaid() {
       if (this.data.paidBlocked) return
+      this._beforePaid = null
       this.setData({ showPaid: false })
     },
 
@@ -580,7 +596,7 @@ module.exports = function registerPage(Page) {
 
     cartDue(cart) {
       return inventory.round2((cart || this.data.cart).reduce(function (sum, item) {
-        return sum + inventory.toNumber(item.qty) * inventory.toNumber(item.unitPrice)
+        return sum + inventory.round2(inventory.toNumber(item.qty) * inventory.toNumber(item.unitPrice))
       }, 0))
     },
 
@@ -1059,7 +1075,7 @@ module.exports = function registerPage(Page) {
     // -------------------------------------------------------------------------
     // 客户
     // -------------------------------------------------------------------------
-    selectCustomer(id) {
+    selectCustomer(id, keepPayment) {
       const customer = store.getCustomer(id)
       if (!customer) {
         this.clearCustomer()
@@ -1077,7 +1093,8 @@ module.exports = function registerPage(Page) {
       const meta = [customer.phone, customer.address].filter(function (item) {
         return !!String(item || '').trim()
       }).join(' · ')
-      // 稿 n-预收抵扣 7:428：刚进这张单时**默认抵扣开**；店主可以用 chip 一键关掉。
+      // 换客户或新开单时显示可用余额，店主选择抵扣后才使用。
+      if (!keepPayment) this._beforeCredit = null
       this.applySettle({
         customerId: customer.id,
         customerName: customer.name,
@@ -1086,8 +1103,8 @@ module.exports = function registerPage(Page) {
         customerSub: sub,
         customerMeta: meta,
         customerPrepay: prepay,
-        prepayOn: prepay > 0,
-        paidTouched: false,
+        prepayOn: !!(keepPayment && this.data.prepayOn && prepay > 0),
+        paidTouched: !!(keepPayment && this.data.paidTouched),
         showCustomerPicker: false
       })
     },
@@ -1137,11 +1154,16 @@ module.exports = function registerPage(Page) {
     },
 
     // 稿 chip 13:510 / 13:511 与抵扣行的 ×（13:512）都走这一个开关。
-    // 切换会改变 cashDue，所以一律把 paidTouched 复位，让实收跟着新的「收满」值走
-    // ——否则关掉抵扣之后框里还留着 152，屏上「收满 ¥352.00」和实收自相矛盾。
+    // 选用预收后默认收剩余应收；撤回选择时还原店主原先填的现金。
     togglePrepay() {
       if (!this.data.customerId || this.data.customerPrepay <= 0) return
-      this.applySettle({ prepayOn: !this.data.prepayOn, paidTouched: false })
+      if (!this.data.prepayOn) {
+        this._beforeCredit = { paidTouched: this.data.paidTouched, paidAmount: this.data.paidAmount }
+        this.applySettle({ prepayOn: true, paidTouched: false })
+      } else {
+        this.applySettle(Object.assign({ prepayOn: false, paidTouched: false }, this._beforeCredit))
+        this._beforeCredit = null
+      }
     },
 
     // -------------------------------------------------------------------------
@@ -1277,6 +1299,12 @@ module.exports = function registerPage(Page) {
     // 抛错时函数体内只改 list（局部变量），不写回 this.data.cart，调用方也不会把半成品
     // 结果赋回 cart，天然满足"抛错不许污染 cart"。
     mergeLines(lines, cart) {
+      const list = this.combinedLines(lines, cart)
+      inventory.assertSaleItems(this.data.products, this.data.skus, this.cartItems(list))
+      return list
+    },
+
+    combinedLines(lines, cart) {
       const list = (cart || []).slice()
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i]
@@ -1292,7 +1320,6 @@ module.exports = function registerPage(Page) {
           list.push(line)
         }
       }
-      inventory.assertSaleItems(this.data.products, this.data.skus, this.cartItems(list))
       return list
     },
 
@@ -1370,6 +1397,8 @@ module.exports = function registerPage(Page) {
     // 提交
     // -------------------------------------------------------------------------
     async submit() {
+      if (this.data.submitting) return
+      this.setData({ submitting: true })
       try {
         // H1：submit() 是 mergeLines / currentLines 的第三个调用点——沿用 addCart 那份
         // 「先取 currentLines()，有内容就 mergeLines 并回」的逻辑，否则「填了一行没点
@@ -1397,8 +1426,8 @@ module.exports = function registerPage(Page) {
           : 0
         const cashDue = inventory.round2(dueAmount - prepayUsed)
         // 空着不当 0：清空重填时手滑提交，不该悄悄记成一整单欠款。
-        if (this.data.paidTouched && !String(this.data.paidAmount).trim()) {
-          wx.showToast({ title: '请填实收，没收到就填 0', icon: 'none' })
+        if (this.data.paidTouched && !util.validMoneyInput(this.data.paidAmount)) {
+          wx.showToast({ title: '请填有效实收，没收到就填 0', icon: 'none' })
           return
         }
         const paidAmount = this.data.paidTouched
@@ -1426,8 +1455,8 @@ module.exports = function registerPage(Page) {
           rows.push('应收 ¥' + util.money(dueAmount), '实收 ¥' + util.money(paidAmount))
           if (prepayUsed) rows.push('抵预收 ¥' + util.money(prepayUsed))
           if (cashDue > paidAmount) rows.push('本单欠款 ¥' + util.money(cashDue - paidAmount))
-          if (paidAmount > cashDue) rows.push('转预收 ¥' + util.money(paidAmount - cashDue))
-          if (!(await this.reviewBooking('核对销售单', rows))) return
+          if (paidAmount > cashDue) rows.push('本单结算 ¥' + util.money(cashDue), '转预收 ¥' + util.money(paidAmount - cashDue))
+          if (!(await this.reviewBooking('核对销售单', rows, '确认销售'))) return
         }
         const order = await store.addSale({
           customerId: this.data.customerId,
@@ -1533,7 +1562,7 @@ module.exports = function registerPage(Page) {
           const cash = inventory.round2(inventory.settledAmount(order) + added)
           const rows = ['这次收到 ¥' + util.money(cash), '本单还欠 ¥' + slipView.thisDebtText, '应收合计 ¥' + slipView.dueText]
           if (slipView.hasPrepayUsed) rows.push('已抵预收 ¥' + slipView.prepayUsedText)
-          if (added) rows.push('转入客户预收 ¥' + util.money(added))
+          if (added) rows.push('本单结算 ¥' + slipView.paidText, '转入客户预收 ¥' + util.money(added))
           this.bookingDone('销售已记账', rows, [order], true)
         }
         if (this.data.customerId) {
@@ -1542,6 +1571,8 @@ module.exports = function registerPage(Page) {
         }
       } catch (error) {
         util.showError(error)
+      } finally {
+        this.setData({ submitting: false })
       }
     },
 

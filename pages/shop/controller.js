@@ -4,14 +4,6 @@ module.exports = function registerPage(Page) {
   const util = require('../../utils/util')
   const messages = require('../../utils/messages')
 
-  // wx.showModal 的 confirmColor 只吃颜色字面量，取不到 app.wxss 里的
-  // var(--color-red-600) / var(--color-text-primary)，所以在这里各写一份同值常量。
-  //   main 上原来写的是 #DC2626，与稿差一个色阶，本批顺手对齐。
-  // NEUTRAL_BLACK = 稿 neutral/900 3:23 = #171717（= app.wxss 的 --color-fill-action）。
-  //   「恢复清空前数据」按稿 4:576 是中性档不是红档，确认色跟着走中性黑；
-  //   main 上它是 #0F766E，那是 A1 之前的品牌青绿遗留。
-  const NEUTRAL_BLACK = '#171717'
-
   Page({
     chooseDisplay() {
       wx.navigateTo({ url: '/senior/display/display' })
@@ -22,13 +14,10 @@ module.exports = function registerPage(Page) {
       shops: [],
       pageLoading: true,
       shopsLoadError: false,
+      shopWorking: false,
       currentShopId: '',
       shopName: '',
       currentRoleText: '',
-      // 稿注 4:583 与 13:601 都写着「危险操作 owner-gated」。服务端对 clearAll /
-      // restoreCleared 只有 requireMember（cloudfunctions/ledger/ledger-core.js:1087-1089），
-      // 没有 owner 闸，所以清空 / 恢复这道闸只有客户端这一份 —— 因此默认 false，
-      // 只有 listShops 明确回 role === 'owner' 才翻真（fail-safe 方向）。
       isOwner: false,
       newShopName: '',
       // 改名的三件套。renaming 决定卡内展开体渲不渲染；canSaveRename 是
@@ -76,7 +65,8 @@ module.exports = function registerPage(Page) {
     // pageLoading === false 之后才渲染，那时 isOwner 已经和 pageLoading 同一次 setData 落定。
     refreshLedgerReset(canBookkeep) {
       const bookkeep = !!canBookkeep
-      const isEmpty = bookkeep ? store.getProducts().length === 0 : true
+      const isEmpty = !bookkeep || !(store.getProducts().length || store.getCustomers().length ||
+        store.getCategories().length || store.getRecentRecords().length)
       const canRestore = bookkeep ? store.hasClearedBackup() : false
       this.setData({
         canBookkeep: bookkeep,
@@ -86,8 +76,51 @@ module.exports = function registerPage(Page) {
       })
     },
 
+    isCurrentShop(request) {
+      return !!request && this.shopRequest === request && request.shopId === store.getShopId()
+    },
+
+    onHide() {
+      this.shopRequest = null
+      if (this.shopDialog) this.shopDialog.close()
+    },
+
+    onUnload() {
+      this.onHide()
+    },
+
+    async runShopAction(action) {
+      const request = this.shopRequest
+      if (this.shopWrite || this.data.pageLoading || !this.isCurrentShop(request)) return
+      this.shopWrite = request
+      this.setData({ shopWorking: true })
+      try {
+        await action(request)
+      } catch (error) {
+        if (this.shopRequest === request) util.showError(error)
+      } finally {
+        this.shopWrite = null
+        this.setData({ shopWorking: false })
+      }
+    },
+
+    async reviewShop(request, options) {
+      if (!this.isCurrentShop(request)) return { confirm: false }
+      const dialog = this.selectComponent('#confirmDialog')
+      this.shopDialog = dialog
+      try {
+        const result = await dialog.open(options)
+        return this.isCurrentShop(request) ? result : { confirm: false }
+      } finally {
+        if (this.shopDialog === dialog) this.shopDialog = null
+      }
+    },
+
     async onShow() {
+      if (this.shopDialog) this.shopDialog.close()
       const status = store.getStatus()
+      const request = { shopId: status.shopId }
+      this.shopRequest = request
       if (!status.configured && status.mode !== 'memory') {
         // 和看板页同一个阻断位：走 utils/messages.js，不然看板页说人话、
         // 店铺页说 openid 白名单，两套说法。B1（commit 0c6e0e1）把看板那一半换成了
@@ -114,6 +147,9 @@ module.exports = function registerPage(Page) {
       }
       this.setData({
         pageLoading: true,
+        isOwner: false,
+        canDeleteShop: false,
+        hasCurrentShop: false,
         configured: true,
         blockedKind: 'generic',
         blockedTitle: '',
@@ -131,8 +167,10 @@ module.exports = function registerPage(Page) {
       if (status.canBookkeep) {
         try {
           await store.ensureReady()
+          if (!this.isCurrentShop(request)) return
           this.refreshLedgerReset(true)
         } catch (error) {
+          if (!this.isCurrentShop(request)) return
           this.refreshLedgerReset(false)
           util.showError(error)
         }
@@ -141,12 +179,15 @@ module.exports = function registerPage(Page) {
       }
       try {
         const openid = await store.whoami()
+        if (!this.isCurrentShop(request)) return
         this.setData({ openid: openid })
       } catch (error) {
+        if (!this.isCurrentShop(request)) return
         util.showError(error)
       }
       try {
         const shops = await store.listShops()
+        if (!this.isCurrentShop(request)) return
         const current = shops.find(function (item) {
           return item.id === status.shopId
         })
@@ -166,21 +207,21 @@ module.exports = function registerPage(Page) {
             : ''
         })
       } catch (error) {
+        if (!this.isCurrentShop(request)) return
         const shops = (this.data.shops || []).map(function (item) {
           return Object.assign({}, item, { current: item.id === status.shopId })
         })
         const current = shops.find(function (item) {
           return item.id === status.shopId
         })
-        const isOwner = !!(current && current.role === 'owner')
         this.setData({
           pageLoading: false,
           shopsLoadError: true,
           shops: shops,
           hasCurrentShop: !!status.shopId,
           shopName: (current && current.name) || status.shopName,
-          isOwner: isOwner,
-          canDeleteShop: isOwner,
+          isOwner: false,
+          canDeleteShop: false,
           currentRoleText: current
             ? (current.role === 'owner' ? '店主' : '店员')
             : ''
@@ -252,43 +293,48 @@ module.exports = function registerPage(Page) {
     // 与 ledger-core 的 renameShop 分支）。客户端另写一份就是第二份实现，两份迟早分叉 ——
     // 这条判据逐字取自 members.js 的 addMember 上方那段注释。
     // 三句都是店主话，utils/messages.js 未命中时原样 toast 显示即可，**不用加话术规则**。
-    async saveShopName() {
-      try {
+    saveShopName() {
+      return this.runShopAction(async request => {
+        if (!this.data.isOwner || !this.data.canSaveRename) return
         await store.renameShop(this.data.renameName)
+        if (!this.isCurrentShop(request)) return
         this.setData({ renaming: false, renameName: '', canSaveRename: false })
         wx.showToast({ title: '已改名', icon: 'success' })
-        this.onShow()
-      } catch (error) {
-        // 失败**不收起展开体**：名字还在框里，店主改一下就能再提交。
-        util.showError(error)
-      }
+        await this.onShow()
+      })
     },
 
     retryShops() {
-      this.onShow()
+      return this.onShow()
     },
 
-    async createShop() {
-      try {
-        await store.createShop(this.data.newShopName)
+    createShop() {
+      return this.runShopAction(async request => {
+        const created = await store.createShop(this.data.newShopName)
+        if (this.shopRequest !== request || store.getShopId() !== created.id) return
         this.setData({ newShopName: '', showCreate: false })
         wx.showToast({ title: '已创建店铺', icon: 'success' })
-        this.onShow()
-      } catch (error) {
-        util.showError(error)
-      }
+        await this.onShow()
+      })
     },
 
-    async selectShop(e) {
-      const id = e.currentTarget.dataset.id
-      const name = e.currentTarget.dataset.name
-      try {
-        await store.selectShop(id, name)
+    selectShop(e) {
+      const { id, name } = e.currentTarget.dataset
+      return this.runShopAction(async request => {
+        try {
+          await store.selectShop(id, name)
+        } catch (error) {
+          if (this.shopRequest === request && store.getShopId() === id) {
+            // 本地已切店。刷新目标店的可重试状态，不能继续显示原店的危险入口。
+            await this.onShow()
+            return
+          }
+          throw error
+        }
+        if (this.shopRequest !== request || store.getShopId() !== id) return
         wx.showToast({ title: '已切换店铺', icon: 'success' })
-        this.onShow()
-      } catch (error) {
-        util.showError(error)
-      }
+        await this.onShow()
+      })
     },
 
     copyOpenid() {
@@ -304,130 +350,91 @@ module.exports = function registerPage(Page) {
       })
     },
 
-    async migrateLocal() {
-      try {
+    migrateLocal() {
+      return this.runShopAction(async request => {
+        if (!this.data.canMigrate || !this.data.hasCurrentShop) return
+        const res = await this.reviewShop(request, {
+          title: '上传本机旧账本？',
+          body: '目标店铺：' + this.data.shopName + '。请核对旧账来源和店铺，确认后才会上传。',
+          confirmText: '确认上传', cancelText: '暂不上传', confirmTone: 'action'
+        })
+        if (!res.confirm) return
         await store.migrateLocal()
+        if (!this.isCurrentShop(request)) return
         this.setData({ canMigrate: false })
         wx.showToast({ title: '已上传本机账本', icon: 'success' })
-      } catch (error) {
-        util.showError(error)
-      }
+      })
     },
 
     goMembers() {
       navigation.navigateTo({ url: '/pages/members/members' })
     },
 
-    // 删除店铺是全站最不可逆的动作：shops / members / ledgers / ledger_clears 全删，
-    // 该店的流水也在提交之后按 shopId 清掉（cloudfunctions/ledger/ledger-core.js:790-880），
-    // 「恢复清空前数据」救不回来。所以闸门是两道，不是一道：
-    //   第一道 讲清后果（稿 dialog/confirm-typed 4:1030 的 title 4:1031 + body 4:1032）
-    //   第二道 要店主把店名一字不差地打出来（稿 label 4:1033「输入店名确认」
-    //          + input 占位 4:1035 = $13:51「请输入店铺名称」）
-    // **不要把两层合成一层**：wx.showModal 开了 editable 之后只剩一个文本槽，
-    // 而 content 在 editable 模式下的语义（提示正文还是输入框初值）本仓没有实测过，
-    // 不能在一个不可逆动作上赌没验过的 API 语义。第二层的 content 传空串，
-    // 不论哪种语义输入框都是空的、提示都在 title 上。
-    // **也不要把第二道去掉**：服务端那道 owner-gated（ledger-core.js:799-801）
-    // 只挡「不是店主」，挡不住「店主点错了」。
-    async deleteShop() {
-      const name = this.data.shopName || '未命名店铺'
-      const dlg = this.selectComponent('#confirmDialog')
-      const res = await dlg.open({
-        title: '删除店铺「' + name + '」？',
-        body: '本店的商品、库存、客户、流水、成员和清空记录都会一起删掉。'
-          + '「恢复清空前数据」也找不回，本程序里再也找不回来。',
-        confirmText: '继续',
-        cancelText: '取消',
-        confirmTone: 'danger',
-        note: '删除不可撤销。'
-      })
-      if (!res.confirm) return
-      this.confirmDeleteShop(name)
-    },
-
-    // 第二道闸。稿上打对之前确认钮是 danger 禁用档（4:1036 的 13:46，red/100 底 + red/600 字）；
-    // wx.showModal 的按钮不能禁用，所以改成「打错了给一句 toast、不重开弹窗」——
-    // 闸门强度不变（打不对就是删不掉），只是反馈从「钮灰着」变成「点完告诉你」。
-    // 不自动重开：一个不可逆动作不该把人困在弹窗循环里。
-    // 标题里再写一遍店名，是因为两层弹窗是先后出现的，第二层弹出时第一层已经消失、
-    // 页面也被遮住，店主看不到要打什么。
-    async confirmDeleteShop(name) {
-      const dlg = this.selectComponent('#confirmDialog')
-      const res = await dlg.open({
-        title: '输入「' + name + '」确认删除',
-        body: '请输入店铺全名以确认删除。删掉后本程序里再也找不回来。',
-        editable: true,
-        placeholder: '请输入店铺名称',
-        confirmText: '删除店铺',
-        cancelText: '取消',
-        confirmTone: 'danger'
-      })
-      if (!res.confirm) return
-      if (String(res.content || '').trim() !== name) {
-        wx.showToast({ title: '店名不对，没有删除', icon: 'none' })
-        return
-      }
-      try {
+    deleteShop() {
+      return this.runShopAction(async request => {
+        if (!this.data.canDeleteShop) return
+        const name = this.data.shopName
+        const first = await this.reviewShop(request, {
+          title: '删除店铺「' + name + '」？',
+          body: '本店的商品、库存、客户、流水、成员和清空记录都会一起删掉。「恢复清空前数据」也找不回，本程序里再也找不回来。',
+          confirmText: '继续', cancelText: '保留店铺', confirmTone: 'danger', note: '删除不可撤销。'
+        })
+        if (!first.confirm) return
+        const typed = await this.reviewShop(request, {
+          title: '输入「' + name + '」确认删除',
+          body: '请输入店铺全名以确认删除。删掉后本程序里再也找不回来。',
+          editable: true, requiredText: name, placeholder: '请输入店铺名称',
+          confirmText: '删除店铺', cancelText: '保留店铺', confirmTone: 'danger'
+        })
+        if (!typed.confirm || String(typed.content || '').trim() !== name) return
         await store.deleteShop()
-        wx.showToast({ title: '已删除店铺', icon: 'success' })
-        this.onShow()
-      } catch (error) {
-        util.showError(error)
-      }
-    },
-
-    // 清空是危险三级的中间档（稿 4:574 白底红描边）：它比删店铺轻，因为最近一次
-    // 可以用「恢复清空前数据」免费找回；比移出成员重，因为它动的是整本账。
-    // 弹窗正文一个字不改 —— 它已经把「能免费找回一次」这个关键事实说清了。
-    async clearData() {
-      const dlg = this.selectComponent('#confirmDialog')
-      const res = await dlg.open({
-        title: '清空本店数据',
-        body: '商品、客户、种类模板和流水都会从当前店删掉。最近一次可以用「恢复清空前数据」免费找回；更早的清空记录会留在云端。',
-        confirmText: '清空',
-        cancelText: '取消',
-        confirmTone: 'danger',
-        note: '清空后可用「恢复清空前数据」找回最近一次。'
+        if (this.shopRequest !== request || store.getShopId()) return
+        this.setData({ shops: this.data.shops.filter(shop => shop.id !== request.shopId) })
+        if (this.showActionReceipt) {
+          this.showActionReceipt('店铺已删除', '「' + name + '」已从我的店铺中移除。', '返回我的店铺')
+        } else wx.showToast({ title: '已删除店铺', icon: 'success' })
+        await this.onShow()
       })
-      if (!res.confirm) return
-      try {
-        await store.clearAll()
-        this.refreshLedgerReset(true)
-        wx.showToast({ title: '已清空', icon: 'success' })
-      } catch (error) {
-        util.showError(error)
-      }
     },
 
-    // 弹窗要说清恢复的是**哪一份**：哪天存的、多少条流水。光警告「清空之后新记
-    // 的账会丢掉」，店主还是不知道按下去会回到什么状态。recordCount 缺失（升级前
-    // 存的老快照，还没被 mode:'snapshots' 转换过）退化成只带日期。
-    // 恢复不是破坏动作，是唯一一条把清空撤回来的路，所以按稿 4:576 走中性档，
-    // 确认色是 neutral/900 不是红 —— 把撤销染成红色会让人在真正需要撤销时犹豫。
-    async restoreCleared() {
+    confirmLedgerAction(action, options, message, receipt) {
+      return this.runShopAction(async request => {
+        if (!this.data.isOwner) return
+        const book = store.getBookKey()
+        const res = await this.reviewShop(request, options)
+        if (!res.confirm) return
+        if (book !== store.getBookKey()) {
+          wx.showToast({ title: '账本已变更，请重新核对', icon: 'none' })
+          return
+        }
+        await action()
+        if (!this.isCurrentShop(request)) return
+        this.refreshLedgerReset(true)
+        if (receipt && this.showActionReceipt) this.showActionReceipt('账本已恢复', receipt, '返回数据管理')
+        else wx.showToast({ title: message, icon: 'success' })
+      })
+    },
+
+    clearData() {
+      return this.confirmLedgerAction(store.clearAll, {
+        title: '清空本店数据',
+        body: '店铺「' + this.data.shopName + '」的商品、客户、种类模板和流水都会清空。最近一次可以用「恢复清空前数据」找回。',
+        confirmText: '清空', cancelText: '保留账本', confirmTone: 'danger'
+      }, '已清空')
+    },
+
+    restoreCleared() {
       const latest = store.getLatestClear()
       let which = '最近一次清空前的账本'
       if (latest && latest.savedAt) {
         which = util.formatDate(latest.savedAt) + ' 存的那份账本'
           + (latest.recordCount != null ? '（' + latest.recordCount + ' 条流水）' : '')
       }
-      const dlg = this.selectComponent('#confirmDialog')
-      const res = await dlg.open({
+      return this.confirmLedgerAction(store.restoreCleared, {
         title: '恢复清空前数据',
-        body: '将恢复到 ' + which + '。清空之后新记的账会全部丢掉。更早的清空记录仍保存在云端。',
-        confirmText: '恢复',
-        cancelText: '取消',
-        confirmTone: 'action'
-      })
-      if (!res.confirm) return
-      try {
-        await store.restoreCleared()
-        this.refreshLedgerReset(true)
-        wx.showToast({ title: '已恢复', icon: 'success' })
-      } catch (error) {
-        util.showError(error)
-      }
+        body: '店铺「' + this.data.shopName + '」将恢复到' + which + '。清空之后新记的账会全部丢掉。更早的清空记录仍保存在云端。',
+        confirmText: '恢复', cancelText: '取消恢复', confirmTone: 'action'
+      }, '已恢复', '「' + this.data.shopName + '」已恢复到' + which + '。')
     }
   })
 }

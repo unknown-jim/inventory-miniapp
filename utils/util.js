@@ -5,6 +5,11 @@ function money(value) {
   return inventory.round2(value).toFixed(2)
 }
 
+function validMoneyInput(value) {
+  const raw = String(value == null ? '' : value).trim()
+  return /^\d+(?:\.\d{1,2})?$/.test(raw) && Number.isSafeInteger(Math.round(Number(raw) * 100))
+}
+
 function formatTime(ts) {
   const d = new Date(ts)
   const month = pad(d.getMonth() + 1)
@@ -67,6 +72,7 @@ function withSlipView(order, receivable, products, shopName) {
   // 口径读 inventory.creditedAmount（G1 契约定的那个函数，带取小），
   // 不在这里另写算式。实收那一格仍然只印现金，预收抵扣单独占一行。
   const prepayUsed = inventory.round2(inventory.toNumber(order.prepayUsed))
+  const prepayAdded = inventory.round2(inventory.toNumber(order.prepayAdded))
   const thisDebt = inventory.round2(amount - inventory.creditedAmount(normalized))
   const totalDebt = inventory.toNumber(receivable)
   const prevDebt = inventory.round2(totalDebt - thisDebt)
@@ -100,6 +106,9 @@ function withSlipView(order, receivable, products, shopName) {
     // 应收恒等于货物总额；实收是开单时填的那个数，欠款是两者之差。
     dueText: money(amount),
     paidText: money(paidAmount),
+    hasPrepayAdded: prepayAdded > 0,
+    prepayAddedText: money(prepayAdded),
+    cashReceivedText: money(paidAmount + prepayAdded),
     // 【G1】预收抵扣。为 0 时 hasPrepayUsed 为 false，送货单与导出图**逐字段
     // 与改动前相同** —— 老单据（以及全部没抵过预收的单）不受影响。
     prepayUsedText: money(prepayUsed),
@@ -128,6 +137,15 @@ function withSlipView(order, receivable, products, shopName) {
 
 function pad(n) {
   return n < 10 ? '0' + n : '' + n
+}
+
+function startingPriceText(product, finishedSkus) {
+  const price = finishedSkus.length
+    ? finishedSkus.reduce(function (min, sku) {
+      return Math.min(min, inventory.toNumber(sku.salePrice))
+    }, Infinity)
+    : product.salePrice
+  return money(price).replace(/\B(?=(\d{3})+\.)/g, ',')
 }
 
 function withView(product, skus) {
@@ -162,8 +180,24 @@ function withRecordView(record) {
   const isConvert = record.type === 'convert'
   const isProcess = isConvert && record.convertKind === 'process'
   const isAdjust = inventory.isAdjust(record)
-  const paidAmount = isOut ? inventory.settledAmount(record) : 0
-  const debtAmount = isOut ? inventory.round2(inventory.toNumber(record.amount) - paidAmount) : 0
+  const paidAmount = isOut || isReturn ? inventory.settledAmount(record) : 0
+  const debtAmount = isOut ? remainingSaleDebt(record) : 0
+  const added = inventory.round2(inventory.toNumber(record.prepayAdded))
+  const cashReceived = isOut ? inventory.round2(paidAmount + added) : (isPay ? record.amount : 0)
+  const settlement = []
+  if (isOut) {
+    settlement.push('实收 ¥' + money(cashReceived))
+    if (added > 0) settlement.push('本单结算 ¥' + money(paidAmount))
+    if (record.prepayUsed > 0) settlement.push('抵预收 ¥' + money(record.prepayUsed))
+  }
+  if ((isOut || isPay) && added > 0) settlement.push('转预收 ¥' + money(added))
+  if (isReturn) {
+    const back = inventory.round2(inventory.toNumber(record.prepayRefund))
+    const offset = inventory.round2(inventory.toNumber(record.amount) - inventory.creditedAmount(record))
+    if (offset > 0) settlement.push('冲欠 ¥' + money(offset))
+    if (paidAmount > 0) settlement.push('退现金 ¥' + money(paidAmount))
+    if (back > 0) settlement.push('回预收 ¥' + money(back))
+  }
   const isCredit = debtAmount > 0
   const lines = inventory.recordLines(record)
   const line = lines[0] || {}
@@ -246,6 +280,9 @@ function withRecordView(record) {
       : (isOpening ? 'tag-opening' : (isIn ? 'tag-in' : (isReturn ? 'tag-return' : (isConvert ? 'tag-convert' : 'tag-out'))))),
     timeText: formatTime(record.createdAt),
     amountText: money(record.amount),
+    amountLabel: isOut ? '应收' : isReturn ? '退货' : isPay ? '实收' : isIn ? '进货' : isOpening ? '期初欠款' : '',
+    cashReceivedText: money(cashReceived),
+    settlementText: settlement.join(' · '),
     paidText: money(paidAmount),
     debtText: money(debtAmount),
     hasDebt: debtAmount > 0,
@@ -414,8 +451,10 @@ function remainingSaleDebt(record) {
 }
 
 module.exports = {
+  validMoneyInput: validMoneyInput,
   remainingSaleDebt: remainingSaleDebt,
   money: money,
+  startingPriceText: startingPriceText,
   formatTime: formatTime,
   formatDate: formatDate,
   formatDateTime: formatDateTime,

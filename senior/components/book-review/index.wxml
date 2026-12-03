@@ -1,7 +1,11 @@
 <view wx:if="{{state}}" class="review">
   <scroll-view class="review-body" scroll-y>
-    <view class="review-title">{{title}}</view>
-    <view class="review-card"><view class="review-row" wx:for="{{rows}}" wx:key="index">{{item}}</view></view>
+    <view class="review-title">{{state === 'saving' ? '正在记账' : title}}</view>
+    <block wx:if="{{state === 'saving'}}">
+      <view class="review-status" aria-live="polite">提交中，请稍候</view>
+      <view class="saving-card"><view>正在保存本单</view><view class="saving-detail">保存完成后显示记账结果。</view></view>
+    </block>
+    <view wx:else class="review-card"><view class="review-row" wx:for="{{rows}}" wx:key="index">{{item}}</view></view>
     <block wx:if="{{state === 'done'}}">
       <button wx:if="{{sourceSaleId}}" class="review-button" data-id="{{sourceSaleId}}" bindtap="seeReceipt">查看原销售单</button>
       <button wx:if="{{collectCustomerId}}" class="review-button" bindtap="collect">去收款</button>
@@ -13,9 +17,10 @@
   </scroll-view>
   <view class="review-actions">
     <block wx:if="{{state === 'review'}}">
-      <button class="review-button primary" bindtap="confirm">确认记账</button>
+      <button class="review-button primary" bindtap="confirm">{{confirmText}}</button>
       <button class="review-button" bindtap="edit">返回修改</button>
     </block>
+    <button wx:elif="{{state === 'saving'}}" class="review-button saving-button" disabled>正在记账…</button>
     <button wx:else class="review-button primary" bindtap="home">回工作台</button>
   </view>
 </view>

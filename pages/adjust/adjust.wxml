@@ -1,4 +1,12 @@
 <view class="page">
+  <page-loading wx:if="{{pageLoading}}" />
+  <view wx:elif="{{loadError}}" class="card empty" aria-live="polite">
+    <view class="empty-title">{{loadError.title}}</view>
+    <view class="muted">{{loadError.text}}</view>
+    <button wx:if="{{loadError.retryable}}" class="btn-primary" bindtap="onShow">重试</button>
+    <button class="btn-ghost" bindtap="goProducts">回商品列表</button>
+  </view>
+  <block wx:else>
   <view class="accent-hairline"></view>
   <view class="card">
     <view class="field">
@@ -50,8 +58,9 @@
     </view>
 
     <view class="field">
-      <view class="field-label">数量</view>
-      <input class="field-input js-adjust-qty" type="digit" data-field="qty" value="{{qty}}" bindinput="onField" placeholder="0" />
+      <view class="field-label">{{direction === 'in' ? '本次增加件数' : '本次减少件数'}}</view>
+      <input class="field-input js-adjust-qty" aria-label="{{direction === 'in' ? '本次增加件数' : '本次减少件数'}}" type="digit" data-field="qty" value="{{qty}}" bindinput="onField" placeholder="0" />
+      <view wx:if="{{stockPreview}}" class="muted tip js-adjust-preview" aria-live="polite">{{stockPreview}}</view>
     </view>
     <view class="field last">
       <view class="field-label">备注</view>
@@ -59,5 +68,6 @@
     </view>
   </view>
 
-  <button class="btn-primary save-btn js-adjust-submit" bindtap="submit">确认调整</button>
+  <button class="btn-primary save-btn js-adjust-submit" disabled="{{submitting}}" bindtap="submit">确认调整</button>
+  </block>
 </view>

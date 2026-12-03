@@ -74,6 +74,7 @@ module.exports = function registerPage(Page) {
     data: {
       products: [],
       skus: [],
+      loadError: null,
       submitting: false,
       showPicker: false,
       keyword: '',
@@ -101,8 +102,15 @@ module.exports = function registerPage(Page) {
       const request = {}
       this.loadRequest = request
       if (this.bookKey && this.bookKey !== store.getBookKey()) this.clearBook()
-      const ready = await store.ready()
-      if (!ready || this.loadRequest !== request || shopId !== store.getShopId()) return
+      const failure = await store.readyOrFailure()
+      if (this.loadRequest !== request) return
+      if (shopId !== store.getShopId()) return this.onShow()
+      if (failure) {
+        if (!failure.retryable) this.clearBook()
+        this.setData({ loadError: failure })
+        return
+      }
+      if (this.data.loadError) this.setData({ loadError: null })
       const key = store.getBookKey()
       if (this.bookKey && this.bookKey !== key) this.clearBook()
       this.bookKey = key
@@ -344,7 +352,7 @@ module.exports = function registerPage(Page) {
     },
 
     async submit() {
-      if (this.data.submitting) return
+      if (this.data.submitting || this.data.loadError) return
       const bookKey = this.bookKey
       if (!bookKey || bookKey !== store.getBookKey()) return
       const attempt = {}
@@ -386,7 +394,7 @@ module.exports = function registerPage(Page) {
           })
           if (!confirmed) return
         }
-        if (!current()) return
+        if (!current() || this.data.loadError) return
         this.refreshPreview()
         const latestProduct = store.getProduct(payload.productId)
         if (!latestProduct || latestProduct.name !== rows[0] ||

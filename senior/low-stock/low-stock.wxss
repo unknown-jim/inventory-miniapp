@@ -42,3 +42,9 @@
   font-size: var(--fs-title);
   line-height: 1;
 }
+
+@media (max-width: 375px) {
+  .restock-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; padding: 12px 0; }
+  .restock-name, .restock-qty { grid-column: 1; margin-left: 0; }
+  .restock-chevron { grid-column: 2; grid-row: 1 / span 2; }
+}

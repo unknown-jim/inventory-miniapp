@@ -8,22 +8,8 @@
       <button class="btn-primary js-detail-back" bindtap="goBack">返回</button>
     </view>
   </view>
-  <view wx:elif="{{loadErrorText}}" class="card empty js-detail-load-error">
-    <view class="empty-title">账本没读到</view>
-    <view class="muted">{{loadErrorText}}</view>
-    <view class="empty-actions">
-      <button
-        wx:if="{{loadErrorRetry}}"
-        class="btn-primary js-detail-retry"
-        bindtap="retryLoad"
-      >重试</button>
-      <button
-        wx:else
-        class="btn-primary js-detail-error-back"
-        bindtap="goBack"
-      >返回</button>
-    </view>
-  </view>
+  <ledger-error wx:elif="{{loadErrorText}}" detail="{{loadErrorText}}"
+    retryable="{{loadErrorRetry}}" bind:retry="retryLoad" />
   <block wx:else>
     <view class="senior-title">{{name}}</view>
     <view class="card account-card js-detail-card">
@@ -107,12 +93,12 @@
         placeholder="可选"
       />
       <view wx:if="{{payFeedback}}" class="feedback {{payFeedbackOk ? 'ok' : ''}} js-pay-feedback">{{payFeedback}}</view>
-      <view class="sheet-warn">收款可以超过欠款：多出部分记为预收，下次开单自动抵扣</view>
+      <view class="sheet-warn">多收的部分记入客户预收，下次开单时可选择抵扣。</view>
       <button
         class="btn-primary sheet-cta js-pay-submit"
         bindtap="submitPay"
         disabled="{{!payCanSubmit || paySubmitting}}"
-      >核对这笔收款</button>
+      >{{payReviewText}}</button>
       <view class="sheet-cancel js-pay-cancel" bindtap="closePay">取消</view>
     </view>
   </view>

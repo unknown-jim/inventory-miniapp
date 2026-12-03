@@ -177,6 +177,7 @@
 /* 标题与金额同一行：稿 row/title-amt 13:295 / 13:494。 */
 .record-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-md);
@@ -184,7 +185,7 @@
 
 /* 稿 title 14px Medium。 */
 .record-title {
-  flex: 1;
+  flex: 1 1 120rpx;
   min-width: 0;
   font-size: var(--fs-body);
   font-weight: 500;
@@ -195,11 +196,13 @@
 /* 稿 amount 16px Inter SemiBold。16px = --fs-amount。
    docs/ui-scale.md 的降档表：「列表行金额」任意长度都不降档，现有字号够用。 */
 .record-amount {
-  flex: 0 0 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  flex: 0 1 auto;
   font-size: var(--fs-amount);
   font-weight: 600;
   color: var(--color-text-primary);
-  white-space: nowrap;
+  text-align: right;
 }
 
 /* 稿 sub 12px muted。 */

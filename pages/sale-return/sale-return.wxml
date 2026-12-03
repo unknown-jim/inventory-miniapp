@@ -133,4 +133,5 @@
       </view>
     </view>
   </block>
+  <confirm-dialog id="refundDialog" />
 </view>

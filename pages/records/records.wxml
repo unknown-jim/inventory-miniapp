@@ -2,6 +2,10 @@
   <view class="accent-hairline"></view>
   <!-- 稿 searchbar/default 7:73：顶栏搜索，占位「搜索单号 / 客户 / 商品」。
        本地过滤已加载 list（visibleList），不新开云端 keyword 参数。 -->
+  <view wx:if="{{productId}}" class="card">
+    <view class="section-title">商品流水 · {{productName}}</view>
+    <button class="btn-ghost" bindtap="returnToProduct">返回商品详情</button>
+  </view>
   <input
     class="search records-search js-records-search"
     placeholder="搜索单号 / 客户 / 商品"
@@ -14,7 +18,7 @@
        右 pill/时间段 4:1007。分型笔数由客户端聚合已加载/导出拉取的流水（OPEN-Q-1 不改云函数）。 -->
   <view class="window-row">
     <view
-      class="export-link js-export-open"
+      wx:if="{{!productId}}" class="export-link js-export-open"
       hover-class="export-link-press"
       bindtap="openExportSheet"
     >导出 ›</view>
@@ -28,7 +32,7 @@
   <!-- 期间摘要条。稿 row/本月摘要 13:118：白底 + hairline 描边 + r10 + h44，三等分。
        三列 = 进货 / 销售（应收）/ 毛利，**没有欠款**（稿 4:190 原话：「欠款是存量，
        不在本页重复」；服务端 windowTotalsOf 也压根不回 receivable）。 -->
-  <view class="summary-row summary-accent accent-subtle accent-rail-wrap"><view class="accent-rail"></view><view class="accent-rail-body summary-row-body">
+  <view wx:if="{{!productId}}" class="summary-row summary-accent accent-subtle accent-rail-wrap"><view class="accent-rail"></view><view class="accent-rail-body summary-row-body">
     <view class="summary-col">
       <view class="summary-label">进货</view>
       <view class="summary-num accent-fg js-summary-purchase">{{purchaseText}}</view>
@@ -46,7 +50,7 @@
 
   <!-- 聚合漂移哨兵。稿 hint/汇总核对中·样张 13:131，caption 13:137 写明
        「aggregatesStale 时出现，Screen/06 默认隐藏」。 -->
-  <view wx:if="{{aggregatesStale}}" class="stale-hint js-aggregates-stale">
+  <view wx:if="{{!productId && aggregatesStale}}" class="stale-hint js-aggregates-stale">
     云端汇总核对中，数字可能短暂不准
   </view>
 
@@ -84,15 +88,16 @@
        .empty-icon 三个共用类，插画那一条由 B1 交接、粘在本页 wxss 里。 -->
   <view wx:elif="{{loaded && !list.length}}" class="card empty js-records-empty">
     <view class="empty-icon empty-icon-records"></view>
-    <view class="empty-title">还没有流水</view>
-    <view class="muted">记一笔就有了</view>
+    <view class="empty-title">{{productId ? '这件商品在当前范围内没有流水' : '还没有流水'}}</view>
+    <view wx:if="{{!productId}}" class="muted">记一笔就有了</view>
   </view>
 
   <!-- 有数据但本地搜索没命中。与商品页「没有匹配的商品」同形。 -->
   <view wx:elif="{{loaded && list.length && !visibleList.length}}" class="card empty js-records-search-empty">
     <view class="empty-icon empty-icon-records"></view>
     <view class="empty-title">没有匹配的流水</view>
-    <view class="muted">换个单号、客户或商品再搜；也可上滑加载更多后再试。</view>
+    <view wx:if="{{productId}}" class="muted">{{hasMore ? '已加载的记录中没有匹配项，可继续加载。' : '已查完当前范围内的记录。'}}</view>
+    <view wx:else class="muted">换个单号、客户或商品再搜，也可继续加载更多。</view>
   </view>
 
   <!-- 流水列表。稿 card/流水列表 4:152：成组包卡 + 行间 hairline。 -->
@@ -109,7 +114,7 @@
       <view class="record-col">
         <view class="record-head">
           <view class="record-title">{{item.rowTitle}}</view>
-          <view wx:if="{{item.hasAmount}}" class="record-amount">{{item.amountSigned}}</view>
+          <view wx:if="{{item.hasAmount}}" class="record-amount">{{item.amountLabel}} ¥{{item.amountText}}</view>
         </view>
         <view class="record-sub">{{item.rowSub}}</view>
         <view

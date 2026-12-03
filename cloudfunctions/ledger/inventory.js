@@ -3751,6 +3751,7 @@ module.exports = {
   returnableQty: returnableQty,
   settledAmount: settledAmount,
   creditedAmount: creditedAmount,
+  returnCashRefund: returnCashRefund,
   returnedAmountOfSale: returnedAmountOfSale,
   recomputeSaleReturns: recomputeSaleReturns,
   repairReturnSplits: repairReturnSplits,

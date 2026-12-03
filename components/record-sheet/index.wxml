@@ -2,7 +2,7 @@
      结构对设计稿 sheet/记一笔(3:323)、sheet/库存修正(4:31)、sheet/选原销售单(11:29)、
      sheet/select·收款(11:58)；遮罩层级见 demo/记一笔遮罩层级(7:112)。 -->
 <view wx:if="{{show}}" class="rs-mask js-rs-mask" bindtap="onClose" catchtouchmove="noop">
-  <view class="rs-sheet" catchtap="noop">
+  <view class="rs-sheet {{step === 'customer' || step === 'order' || step === 'product' ? 'rs-picker-sheet' : ''}}" catchtap="noop">
     <view
       class="rs-grabber-wrap"
       bindtouchstart="onGrabStart"
@@ -104,7 +104,8 @@
         <input
           class="rs-search-input js-rs-customer-search"
           value="{{customerKeyword}}"
-          placeholder="搜索客户"
+          aria-label="搜索客户名称或电话"
+          placeholder="搜索客户名称或电话"
           bindinput="onCustomerSearch"
         />
       </view>
@@ -127,6 +128,7 @@
         </view>
         </scroll-view>
         </block>
+        <view wx:elif="{{customerKeyword}}" class="rs-empty">没有找到匹配的欠款客户</view>
         <view wx:else class="rs-empty">没有欠款客户，都收清了</view>
       </view>
     </block>
@@ -176,7 +178,8 @@
         <input
           class="rs-search-input js-rs-product-search"
           value="{{productKeyword}}"
-          placeholder="搜索商品"
+          aria-label="搜索商品名、货号或条码"
+          placeholder="商品名、货号或条码"
           bindinput="onProductSearch"
         />
       </view>
@@ -202,6 +205,6 @@
       </view>
     </block>
 
-    <view class="rs-cancel js-rs-cancel" bindtap="onClose">取消</view>
+    <view class="rs-cancel js-rs-cancel" aria-role="button" bindtap="onClose">取消</view>
   </view>
 </view>

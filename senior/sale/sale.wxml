@@ -1,13 +1,8 @@
 
 <view class="page senior-page">
   <page-loading wx:if="{{pageLoading}}" />
-  <view wx:elif="{{loadErrorText}}" class="card empty js-load-error">
-    <view class="empty-title js-load-error-title">{{loadErrorTitle}}</view>
-    <view class="muted js-load-error-text">{{loadErrorText}}</view>
-    <view wx:if="{{loadErrorRetry}}" class="empty-actions">
-      <button class="btn-primary js-load-error-retry" bindtap="reload">重试</button>
-    </view>
-  </view>
+  <ledger-error wx:elif="{{loadErrorText}}" title="{{loadErrorTitle}}" detail="{{loadErrorText}}"
+    retryable="{{loadErrorRetry}}" bind:retry="reload" />
   <block wx:else>
   <block wx:if="{{!editingLine}}">
     <view class="senior-title">卖货开单</view>
@@ -48,7 +43,7 @@
   </view>
     <view class="cta-hold"></view>
     <view class="cta-bar"><view class="cta-inner">
-      <button class="btn-primary submit-btn js-sale-submit js-paid-row" bindtap="openPaid" disabled="{{!cart.length}}">核对实收</button>
+      <button class="btn-primary submit-btn js-sale-submit js-paid-row" bindtap="openPaid" disabled="{{submitting || !cart.length}}">核对实收</button>
     </view></view>
   </block>
   <block wx:else>
@@ -187,18 +182,18 @@
       <view wx:if="{{prepayOn && prepayUsed > 0}}" class="prepay-row">
         <text class="prepay-k">预收款抵扣（{{customerName}}预存）</text>
         <text class="prepay-v">−¥{{prepayUsedText}}</text>
-        <view aria-role="button" class="prepay-x js-prepay-off" catchtap="togglePrepay">×</view>
+        <view aria-role="button" aria-label="取消本单预收抵扣" class="prepay-x js-prepay-off" catchtap="togglePrepay">×</view>
       </view>
       <view class="field-label">这次收到（元）</view>
       <input class="paid-input js-paid" type="digit" value="{{paidAmount}}" bindinput="onPaidInput" placeholder="0.00" hidden="{{showPicker || showCustomerPicker || showSlip}}" />
       <view class="chips">
         <view aria-role="button" class="chip js-paid-full" bindtap="fillPaidFull">收满 ¥{{cashDueText}}</view>
         <view aria-role="button" class="chip js-paid-none" bindtap="fillPaidNone">一分未收</view>
-        <view wx:if="{{customerPrepay > 0}}" class="chip {{prepayOn ? 'on' : ''}} js-paid-prepay" bindtap="togglePrepay">抵预收 ¥{{prepayText}}</view>
+        <view wx:if="{{customerPrepay > 0}}" class="chip {{prepayOn ? 'on' : ''}} js-paid-prepay" bindtap="togglePrepay">{{prepayOn ? '已抵预收' : '抵预收'}} ¥{{availableToApplyText}}</view>
       </view>
       <view wx:if="{{feedbackText}}" class="pay-feedback {{feedbackDanger ? 'danger' : ''}} js-paid-feedback">{{feedbackText}}</view>
       <button wx:if="{{paidBlocked && !customerId}}" class="pick-cust-btn js-paid-pick-cust" bindtap="goPickCustomer">选客户</button>
-      <button class="btn-primary sheet-confirm js-paid-confirm" bindtap="confirmPaid" disabled="{{paidBlocked}}" hidden="{{showPicker || showCustomerPicker || showSlip}}">核对这笔销售</button>
+      <button class="btn-primary sheet-confirm js-paid-confirm" bindtap="confirmPaid" disabled="{{paidBlocked}}" hidden="{{showPicker || showCustomerPicker || showSlip}}">{{paidBlocked ? '核对销售' : '核对销售 · ¥' + (paidAmount || '0.00')}}</button>
       <view class="sheet-cancel js-paid-cancel" bindtap="closePaid">取消</view>
     </view>
   </view>
@@ -305,5 +300,5 @@
   </block>
   <canvas type="2d" id="slipCanvas" class="slip-canvas" style="width: {{slipCanvasWidth}}px; height: {{slipCanvasHeight}}px;"></canvas>
 </view>
-<confirm-dialog id="confirmDialog" />
+<confirm-dialog id="confirmDialog" large="{{true}}" />
 <book-review id="book-review" />

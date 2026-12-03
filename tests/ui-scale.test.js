@@ -481,10 +481,10 @@ assert.ok(indexWxss.indexOf('transform: scale') < 0, '金额降档不许用运�
 assert.ok(indexWxss.indexOf('var(--fs-hero-md)') >= 0, '中间档要吃 --fs-hero-md')
 assert.ok(indexWxss.indexOf('var(--fs-hero-sm)') >= 0, '最小档要吃 --fs-hero-sm')
 
-// 骨架屏（稿 Screen/00b 13:216）：8 条灰条，色用 neutral/200，闪动用动效 token
+// 未声明动效偏好或要求减弱动效时，保持静态骨架。
 assert.ok(indexWxss.indexOf('var(--color-neutral-200)') >= 0, '骨架屏灰条用 neutral/200')
-assert.ok(indexWxss.indexOf('var(--duration-base)') >= 0, '骨架屏闪动用 --duration-base（稿 13:61）')
-assert.ok(indexWxss.indexOf('var(--easing-standard)') >= 0, '骨架屏闪动用 --easing-standard')
+assert.match(indexWxss, /@media\s*\(prefers-reduced-motion:\s*no-preference\)\s*\{\s*\.skel-bar\s*\{\s*animation:\s*skel-blink 1\.6s/)
+assert.strictEqual((indexWxss.match(/animation:\s*skel-blink/g) || []).length, 1)
 const skelBars = (indexWxml.match(/skel-bar/g) || []).length
 // 2a 批执行备注（规格内部矛盾的裁定）：规格 §0 与本断言原期望值都说稿 13:219 是
 // 8 条灰条，但规格 §7.2 给的骨架 wxml 实际画了 9 个 skel-bar 元素
@@ -577,9 +577,10 @@ assert.ok(
     + '没货号的卡会多出一段空隙 —— 稿 n12 要的是「整行不渲染、库存行上提」'
 )
 assert.ok(
-  productsWxml.indexOf('class="item-name"') < productsWxml.indexOf('class="item-sku')
-    && productsWxml.indexOf('class="item-sku') < productsWxml.indexOf('class="item-meta"'),
-  '货号行夹在名称行与库存行之间（稿 19:32 在 name 与 meta 之间，y=193）'
+  ['class="item-name"', 'class="item-price"', 'class="item-meta"', 'class="item-sku'].every(function (slot, index, slots) {
+    return productsWxml.indexOf(slot) >= 0 && (!index || productsWxml.indexOf(slots[index - 1]) < productsWxml.indexOf(slot))
+  }),
+  '标准稿 3:577 的两列图卡在名称下一行对齐起价，库存和可选货号随后'
 )
 assert.ok(
   productsPageJs.indexOf("skuText: product.sku ? '货号 ' + product.sku : ''") >= 0,
@@ -689,5 +690,8 @@ assert.match(seniorRowLinkRule, /min-width:\s*var\(--tap-min\)/, '移出成员�
 const seniorPurchaseCss = read('components/purchase-lines/index.wxss')
 assert.match(seniorPurchaseCss, /\.purchase-large \.text-btn[^{}]*\{[^}]*min-width:\s*48px\b/,
   '大字版进货明细的「修改」「移除」须保留至少 48px 的点击宽度')
+
+assert.match(read('pages/sale/sale.wxml'), /showPaid[\s\S]*?class="sheet paid-sheet"/, '销售实收弹层使用可滚动容器')
+assert.match(read('pages/sale/sale.wxss'), /\.paid-sheet\s*\{[^}]*overflow-y:\s*auto/, '键盘压缩可用高度时仍能滚到取消与确认')
 
 console.log('ui-scale tests passed')

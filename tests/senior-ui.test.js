@@ -54,7 +54,7 @@ assert.strictEqual(navigation.mode(), 'standard')
 pages = []
 navigation.openVersion('senior')
 assert.strictEqual(navigation.mode(), 'senior')
-assert.strictEqual(calls.pop().url, '/senior/index/index')
+assert.strictEqual(calls.pop().url.split('?')[0], '/senior/index/index')
 navigation.standardPage('product-detail')({ onLoad() { throw Error('有偏好时应打开大字页面') } })
 registered.onLoad({ id: '货/1' })
 registered.onReady()
@@ -63,7 +63,7 @@ pages = [{ route: 'senior/products/products' }]
 navigation.navigateTo({ url: '/pages/product-detail/product-detail?id=1' })
 assert.strictEqual(calls.pop().url, '/senior/product-detail/product-detail?id=1')
 navigation.openVersion('standard')
-assert.strictEqual(calls.pop().url, '/pages/index/index')
+assert.strictEqual(calls.pop().url.split('?')[0], '/pages/index/index')
 assert.strictEqual(navigation.mode(), 'standard')
 
 let review
@@ -104,6 +104,97 @@ async function verifyReview() {
   dialog.seeReceipt({ currentTarget: { dataset: { id: 'sale-123' } } })
   assert.strictEqual(calls.pop().url, '/senior/record-edit/record-edit?id=sale-123')
 }
+async function verifyModeArrival() {
+  const navFile = require.resolve('../utils/ui-navigation')
+  const seniorFile = require.resolve('../senior/index/index')
+  const standardFile = require.resolve('../pages/index/index')
+  const previous = [navFile, seniorFile, standardFile].map(file => require.cache[file])
+  const oldWx = global.wx
+  const positions = global.getCurrentPages
+  const currentPage = global.Page
+  const storage = new Map([['inventory_display_mode', 'standard']])
+  const requests = []
+  const notices = []
+  let routeStack = []
+  const makeChoice = url => Object.fromEntries(new URLSearchParams(url.split('?')[1] || ''))
+  function mount(path, query) {
+    let registered
+    global.Page = d => { registered = Object.assign(d, { route: path, setData(p) { Object.assign(this.data, p) } }) }
+    const file = path.startsWith('senior/') ? seniorFile : standardFile
+    delete require.cache[file]
+    require(file)
+    routeStack = [registered]
+    registered.options = query
+    if (registered.onLoad) registered.onLoad(query)
+    return registered
+  }
+  function freshNavigation() {
+    delete require.cache[navFile]
+    return require(navFile)
+  }
+  try {
+    global.getCurrentPages = () => routeStack
+    global.wx = {
+      getStorageSync: k => storage.get(k), setStorageSync: (k,v) => storage.set(k,v),
+      reLaunch: opt => requests.push(opt), showToast: o => notices.push(o.title)
+    }
+    const origin = freshNavigation()
+    mount('senior/index/index', {})
+    assert.strictEqual(storage.get('inventory_display_mode'), 'standard', '普通直达大字工作台不更改偏好')
+    mount('pages/index/index', {})
+    origin.openVersion('senior')
+    const one = requests.pop()
+    assert.strictEqual(storage.get('inventory_display_mode'), 'standard')
+    const target = freshNavigation()
+    mount('senior/index/index', { displayChoice: 'senior-invalid' })
+    assert.strictEqual(storage.get('inventory_display_mode'), 'standard', '过期或伪造的切换标记不生效')
+    mount('senior/index/index', makeChoice(one.url))
+    assert.strictEqual(storage.get('inventory_display_mode'), 'senior', '没有成功回调，目标工作台仍能确认')
+    target.openVersion('standard')
+    const two = requests.pop()
+    one.success()
+    one.fail({ errMsg: 'reLaunch:fail unrelated' })
+    assert.strictEqual(notices.length, 0, '上一笔迟到的回调不能误报失败')
+    freshNavigation()
+    const home = mount('pages/index/index', makeChoice(two.url))
+    assert(!home._openingPreferred, '先确认切回标准，再执行标准入口的偏好跳转')
+    assert.strictEqual(storage.get('inventory_display_mode'), 'standard')
+    two.success()
+    one.success()
+    assert.strictEqual(storage.get('inventory_display_mode'), 'standard', '迟到成功不能覆盖后一次选择')
+
+    const nav = require(navFile)
+    nav.openVersion('senior')
+    const firstTry = requests.pop()
+    firstTry.fail({ errMsg: 'reLaunch:fail timeout' })
+    await new Promise(resolve => setTimeout(resolve, 550))
+    const retry = requests.pop()
+    assert(retry, '首个超时且仍在原页时重试一次')
+    routeStack = [{route:'senior/index/index', options: makeChoice(retry.url), data:{}}]
+    retry.fail({ errMsg:'reLaunch:fail timeout' })
+    assert.strictEqual(storage.get('inventory_display_mode'), 'senior', '第二次超时时已到目标，应确认')
+    assert.strictEqual(notices.length, 0)
+    nav.openVersion('standard')
+    const rejected = requests.pop()
+    rejected.fail({ errMsg: 'reLaunch:fail denied' })
+    assert.strictEqual(storage.get('inventory_display_mode'), 'senior', '失败且未到达时保留原偏好')
+    assert.strictEqual(notices.length, 1)
+    const normal = mount('pages/index/index', makeChoice(rejected.url))
+    assert(normal._openingPreferred, '已失败的旧链接不能拦截正常偏好跳转')
+    assert.strictEqual(storage.get('inventory_display_mode'), 'senior')
+    nav.openVersion('standard')
+    assert.strictEqual(requests.length, 1, '失败后应可立即重试')
+  } finally {
+    global.wx=oldWx
+    global.getCurrentPages=positions
+    global.Page=currentPage
+    ;[navFile, seniorFile, standardFile].forEach((file,i) => {
+      if (previous[i]) require.cache[file]=previous[i]
+      else delete require.cache[file]
+    })
+  }
+}
+
 async function verifyReturnLinks() {
   const store = require('../utils/store')
   let version = 0
@@ -118,6 +209,8 @@ async function verifyReturnLinks() {
   store.dataVersion = () => version
   store.readyOrFailure = async () => null
   store.fetchRecord = async () => sale
+  let outstanding = 84
+  store.getCustomer = () => ({ account: { receivable: outstanding } })
   store.whoami = async () => ''
   store.listMembers = async () => ({ members: [] })
   wx.setNavigationBarTitle = () => {}
@@ -130,6 +223,9 @@ async function verifyReturnLinks() {
   assert.strictEqual(page.data.debtNowAmountText, '84.00')
   await dialog.finish('部分退货', [], [{ id: 'return-0' }], false, sale.id)
   assert.strictEqual(dialog.data.collectCustomerId, 'customer-1')
+  outstanding = 0
+  await dialog.finish('客户已收清', [], [{ id: 'return-0' }], false, sale.id)
+  assert.strictEqual(dialog.data.collectCustomerId, '')
   sale.lines[1].returnedQty = 1
   sale.lines[1].returnedAmount = 96
   version++
@@ -221,7 +317,7 @@ async function verifyDetailShopChanges() {
   await previous
   assert.strictEqual(page.data.recordState, 'missing', '迟到的同店错误不覆盖较新的读取结果')
 }
-verifyReview().then(verifyReturnLinks).then(verifyDetailShopChanges).then(() => console.log('senior-ui tests passed')).catch(error => {
+verifyReview().then(verifyModeArrival).then(verifyReturnLinks).then(verifyDetailShopChanges).then(() => console.log('senior-ui tests passed')).catch(error => {
   console.error(error)
   process.exitCode = 1
 })

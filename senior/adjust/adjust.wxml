@@ -1,4 +1,8 @@
 <view class="page senior-page">
+  <page-loading wx:if="{{pageLoading}}" />
+  <ledger-error wx:elif="{{loadError}}" title="{{loadError.title}}" detail="{{loadError.text}}"
+    retryable="{{loadError.retryable}}" bind:retry="onShow" />
+  <block wx:else>
   <view class="accent-hairline"></view>
   <view class="card">
     <view class="field">
@@ -44,14 +48,16 @@
       </view>
     </view>
     <view class="field">
-      <view class="field-label">数量</view>
-      <input class="field-input js-adjust-qty" type="digit" data-field="qty" value="{{qty}}" bindinput="onField" placeholder="0" />
+      <view class="field-label">{{direction === 'in' ? '本次增加件数' : '本次减少件数'}}</view>
+      <input class="field-input js-adjust-qty" aria-label="{{direction === 'in' ? '本次增加件数' : '本次减少件数'}}" type="digit" data-field="qty" value="{{qty}}" bindinput="onField" placeholder="0" />
+      <view wx:if="{{stockPreview}}" class="muted tip js-adjust-preview" aria-live="polite">{{stockPreview}}</view>
     </view>
     <view class="field last">
       <view class="field-label">备注</view>
       <input class="field-input" data-field="remark" value="{{remark}}" bindinput="onField" placeholder="{{remarkPlaceholder}}" />
     </view>
   </view>
-  <button class="btn-primary save-btn js-adjust-submit" bindtap="submit">核对库存调整</button>
+  <button class="btn-primary save-btn js-adjust-submit" disabled="{{submitting}}" bindtap="submit">核对库存调整</button>
+  </block>
 </view>
 <book-review id="book-review" />

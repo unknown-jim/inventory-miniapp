@@ -13,6 +13,7 @@ module.exports = function registerPage(Page) {
       openid: '',
       members: [],
       isOwner: false,
+      memberWorking: false,
       newOpenid: '',
       newDisplayName: '',
       shopName: '',
@@ -37,15 +38,16 @@ module.exports = function registerPage(Page) {
       // showError 在 store 里已经报过，这里只负责别把屏留成一张空列表。
       const ready = store.readyOrFailure()
       const request = { shopId: store.getShopId() }
-      const sameShop = this.memberRequest && this.memberRequest.shopId === request.shopId
+      const sameShop = this.lastMemberShop === request.shopId
       const draft = sameShop && this.data.members.find(item => item.editing)
       if (this.removeDialog) {
         this.removeDialog.close()
         this.removeDialog = null
       }
-      if (this.memberRequest && !sameShop) {
+      if (this.lastMemberShop != null && !sameShop) {
         this.setData({ newOpenid: '', newDisplayName: '' })
       }
+      this.lastMemberShop = request.shopId
       this.memberRequest = request
       this.setData({
         pageLoading: true, members: [], isOwner: false, openid: '', shopName: '',
@@ -108,8 +110,28 @@ module.exports = function registerPage(Page) {
       }
     },
 
-    onUnload() {
+    onHide() {
       this.memberRequest = null
+      if (this.removeDialog) this.removeDialog.close()
+    },
+
+    onUnload() {
+      this.onHide()
+    },
+
+    async runMemberAction(action) {
+      const request = this.memberRequest
+      if (this.memberWrite || !this.isCurrent(request)) return
+      this.memberWrite = request
+      this.setData({ memberWorking: true })
+      try {
+        await action(request)
+      } catch (error) {
+        if (this.isCurrent(request)) util.showError(error)
+      } finally {
+        this.memberWrite = null
+        this.setData({ memberWorking: false })
+      }
     },
 
     // 错误卡上那枚「重试」。整条 onShow 重走一遍，不另开一条加载路径 —— 另开一条就
@@ -130,18 +152,15 @@ module.exports = function registerPage(Page) {
     // 「已经是本店成员」；成功 toast「已添加店员」，列表多一行」。三句都由服务端给
     // （ledger-core.js:721 / :728），客户端不预判、不在页面里另写一份校验 ——
     // 写了就是第二份实现，而且两份迟早会分叉。
-    async addMember() {
-      const request = this.memberRequest
-      if (!this.isCurrent(request) || !this.data.isOwner) return
-      try {
+    addMember() {
+      return this.runMemberAction(async request => {
+        if (!this.data.isOwner) return
         await store.addMember(this.data.newOpenid, '', this.data.newDisplayName)
         if (!this.isCurrent(request)) return
         this.setData({ newOpenid: '', newDisplayName: '' })
         wx.showToast({ title: '已添加店员', icon: 'success' })
-        this.onShow()
-      } catch (error) {
-        if (this.isCurrent(request)) util.showError(error)
-      }
+        await this.onShow()
+      })
     },
 
     startEditName(e) {
@@ -176,22 +195,17 @@ module.exports = function registerPage(Page) {
       })
     },
 
-    async saveDisplayName(e) {
-      const request = this.memberRequest
+    saveDisplayName(e) {
       const openid = e.currentTarget.dataset.openid
-      const member = this.data.members.find(function (item) {
-        return item.openid === openid
-      })
-      if (!this.isCurrent(request) || !member || !member.canEditName) return
-      try {
+      const member = this.data.members.find(item => item.openid === openid)
+      return this.runMemberAction(async request => {
+        if (!member || !member.canEditName) return
         await store.updateMember(openid, member.editName)
         if (!this.isCurrent(request)) return
         this.cancelEditName()
         wx.showToast({ title: '已保存称呼', icon: 'success' })
-        this.onShow()
-      } catch (error) {
-        if (this.isCurrent(request)) util.showError(error)
-      }
+        await this.onShow()
+      })
     },
 
     // 稿 dialog/移出成员 7:267（本体 dialog/confirm-danger 4:1017）：
@@ -201,26 +215,24 @@ module.exports = function registerPage(Page) {
     // 挡不住点错人，而列表里两行名字可能只差一个字。
     // 第二条影响稿上写的是「历史流水里经手人仍显示「小陈」」，这里改成不带名字的说法：
     // 没写称呼的成员会读成「仍显示「还没写称呼」」，而不带名字的句子在所有情况下都成立。
-    async removeMember(e) {
-      const request = this.memberRequest
+    removeMember(e) {
       const openid = e.currentTarget.dataset.openid
-      const member = this.data.members.find(function (item) {
-        return item.openid === openid
-      })
-      if (!this.isCurrent(request) || !this.data.isOwner || !member || member.isMe) return
-      const who = member.displayName || '这位店员'
-      const dlg = this.selectComponent('#confirmDialog')
-      this.removeDialog = dlg
-      const res = await dlg.open(confirmDialogUtil.removeMemberOpts(who))
-      if (!res.confirm || !this.isCurrent(request)) return
-      try {
+      const member = this.data.members.find(item => item.openid === openid)
+      return this.runMemberAction(async request => {
+        if (!this.data.isOwner || !member || member.isMe) return
+        const dialog = this.selectComponent('#confirmDialog')
+        this.removeDialog = dialog
+        const result = await dialog.open(confirmDialogUtil.removeMemberOpts(member.displayName || '这位店员'))
+        if (this.removeDialog === dialog) this.removeDialog = null
+        if (!result.confirm || !this.isCurrent(request)) return
         await store.removeMember(openid)
         if (!this.isCurrent(request)) return
-        wx.showToast({ title: '已移出', icon: 'success' })
-        this.onShow()
-      } catch (error) {
-        if (this.isCurrent(request)) util.showError(error)
-      }
+        if (this.showActionReceipt) {
+          this.showActionReceipt('店员已移出', '「' + (member.displayName || member.openid) + '」已从「' +
+            this.data.shopName + '」移出。历史流水仍然保留。', '查看成员名单')
+        } else wx.showToast({ title: '已移出', icon: 'success' })
+        await this.onShow()
+      })
     }
   })
 }

@@ -120,30 +120,9 @@ module.exports = function registerPage(Page) {
       detail = detail ? detail + ' · 现结' : '现结'
     }
 
-    // 行内说明。两种，色不同：
-    //   销售挂欠  → 「欠 ¥800.00 · 未收清」红（样张 9:124 绑 text/debt）
-    //   退货去向  → 「冲欠 ¥84.00 · 退现金 ¥12.00」muted（样张 13:505 绑 $3:79）
-    let noteText = ''
-    let noteDebt = false
-    if (item.isOut) {
-      // 当前口径 = 应收 − 已结清 − 已退货值，夹断到 0（稿 UX注释 4:282 原话，
-      // 与 docs/accounting-vs-policy.md 的单据欠款口径同源）。
-      // 退货①冲欠之后这一行就不再出现 —— 演示账对照表 9:18 明确要求。
-      const debt = inventory.round2(amount - item.creditedAmount - item.returnedAmount)
-      if (debt > 0) {
-        noteText = '欠 ¥' + util.money(debt) + ' · 未收清'
-        noteDebt = true
-      }
-    } else if (item.isReturn) {
-      // 退货单头的 paidAmount 就是「退出去的现金」（docs/cloud-ledger.md 的结算口径），
-      // 冲欠款那一份 = 退货额 − 现金。两格都由服务端写入时定死，这里只是读出来。
-      const cash = item.creditedAmount
-      const offset = inventory.round2(amount - cash)
-      const parts = []
-      if (offset > 0) parts.push('冲欠 ¥' + util.money(offset))
-      if (cash > 0) parts.push('退现金 ¥' + util.money(cash))
-      noteText = parts.join(' · ')
-    }
+    let noteText = item.settlementText
+    const noteDebt = item.isOut && item.hasDebt
+    if (noteDebt) noteText += ' · 欠 ¥' + item.debtText + ' · 未收清'
 
     const documentNumbers = [util.formatRecordDocNo(record)]
     if (item.isOut) {
@@ -196,11 +175,12 @@ module.exports = function registerPage(Page) {
     return hay.indexOf(q) >= 0
   }
 
-  function filterRecordsByKeyword(list, keyword) {
+  function filterRecordsByKeyword(list, keyword, productId) {
     const q = normalizeKeyword(keyword)
-    if (!q) return list.slice()
+    if (!q && !productId) return list.slice()
     return (list || []).filter(function (item) {
-      return recordMatchesKeyword(item, q)
+      const matchesProduct = !productId || item.productIds.indexOf(productId) >= 0
+      return matchesProduct && (!q || recordMatchesKeyword(item, q))
     })
   }
 
@@ -232,6 +212,8 @@ module.exports = function registerPage(Page) {
       list: [],
       visibleList: [],
       keyword: '',
+      productId: '',
+      productName: '',
       cursor: '',
       hasMore: false,
       loading: false,
@@ -248,11 +230,40 @@ module.exports = function registerPage(Page) {
     },
 
     onLoad(options) {
+      if (options && options.productId) this.requestedProduct = { id: options.productId }
       const type = options && options.type
       if (options && options.keyword) this.setData({ keyword: options.keyword })
       if (VALID_TYPES.indexOf(type) >= 0) {
         this.selectType(type)
       }
+    },
+
+    clearProductScope() {
+      if (!this.data.productId) return
+      const previous = this.beforeProductScope || { keyword: '', type: 'all', activeTypeLabel: '全部',
+        windowKey: DEFAULT_WINDOW, windowLabel: WINDOW_LABELS[DEFAULT_WINDOW] }
+      this.beforeProductScope = null
+      this.setData(Object.assign({}, previous, { productId: '', productName: '', loaded: false, list: [], visibleList: [] }))
+    },
+
+    onTabItemTap() {
+      if (!this.data.productId) return
+      this.clearProductScope()
+      this.refreshSummary()
+      return this.reload()
+    },
+
+    returnToProduct() {
+      if (!this.data.productId) return
+      if (this.route && this.route.indexOf('senior/') === 0 && getCurrentPages().length > 1) {
+        return wx.navigateBack()
+      }
+      const detail = '/pages/product-detail/product-detail?id=' + encodeURIComponent(this.data.productId)
+      if (this.route && this.route.indexOf('senior/') === 0) return navigation.redirectTo({ url: detail })
+      wx.switchTab({ url: '/pages/products/products', success: () => {
+        this.clearProductScope()
+        navigation.navigateTo({ url: detail })
+      } })
     },
 
     selectType(type) {
@@ -286,7 +297,11 @@ module.exports = function registerPage(Page) {
       // 取在 onLoad 里的话，第二次点「今日销售」就不会生效了。
       // typeof 兜一手：tests/store.test.js 的最小 harness 没有 getApp 全局，
       // 真机页面上下文里一定有；兜底取 '' 等于「没有带进来的类型」。
-      const pendingType = typeof getApp === 'function' ? getApp().consumePendingRecordType() : ''
+      const app = typeof getApp === 'function' && getApp()
+      const pending = app && app.consumePendingRecordProduct && app.consumePendingRecordProduct()
+      if (pending) this.requestedProduct = pending
+      const pendingType = app ? app.consumePendingRecordType() : ''
+      if (pendingType) this.clearProductScope()
       const typeChanged = VALID_TYPES.indexOf(pendingType) >= 0 && pendingType !== this.data.type
       if (typeChanged) this.selectType(pendingType)
       const ready = store.readyOrFailure()
@@ -300,6 +315,7 @@ module.exports = function registerPage(Page) {
       this.loadingLock = false
       if (changedBook) {
         this.clearBookView()
+        this.clearProductScope()
         this.setData({ keyword: '' })
       }
       this.setData({ loading: !this.data.loaded, loadErrorText: '', loadErrorRetry: false })
@@ -315,9 +331,23 @@ module.exports = function registerPage(Page) {
       const bookKey = store.getBookKey()
       if (this.bookKey != null && this.bookKey !== bookKey && !changedBook) {
         this.clearBookView()
+        this.clearProductScope()
         this.setData({ keyword: '' })
       }
       this.bookKey = bookKey
+      const scope = this.requestedProduct
+      this.requestedProduct = null
+      if (scope && (!scope.bookKey || scope.bookKey === bookKey)) {
+        if (!this.beforeProductScope) {
+          const d = this.data
+          this.beforeProductScope = { keyword: d.keyword, type: d.type, activeTypeLabel: d.activeTypeLabel,
+            windowKey: d.windowKey, windowLabel: d.windowLabel }
+        }
+        const product = store.getProduct(scope.id)
+        this.setData({ productId: scope.id, productName: product ? product.name : '已删除商品',
+          keyword: '', type: 'all', activeTypeLabel: '全部', windowKey: 'all', windowLabel: WINDOW_LABELS.all,
+          loaded: false, list: [], visibleList: [] })
+      }
       this.refreshSummary()
       // 翻到第 5 页 → 点进详情 → 返回，列表被清回第 1 页很难受，所以默认不重来。
       // 但只要改过账就**必须**重来：删掉的那条不能还留在列表里，改过的那条不能
@@ -349,6 +379,7 @@ module.exports = function registerPage(Page) {
     //                依据：docs/cloud-ledger.md「『全部』那一档不调这个 action」。
     // 回包 complete 为假时 totals 是 null，三项一律显示 '—'，**不显示 0**。
     async refreshSummary() {
+      if (this.data.productId) return
       const token = (this.sumToken || 0) + 1
       this.sumToken = token
       if (!this.canReadBook()) return
@@ -423,11 +454,14 @@ module.exports = function registerPage(Page) {
         })
         if (token !== this.reqToken || !this.canReadBook()) return
         const nextList = this.data.list.concat(res.records.map(function (record) {
-          return rowView(record, now)
+          const row = rowView(record, now)
+          row.productIds = inventory.recordLines(record).map(line => line.productId)
+          if (record.productId) row.productIds.push(record.productId)
+          return row
         }))
         this.setData({
           list: nextList,
-          visibleList: filterRecordsByKeyword(nextList, this.data.keyword),
+          visibleList: filterRecordsByKeyword(nextList, this.data.keyword, this.data.productId),
           // 本页为空时服务端回 ''，直接赋值会把游标冲回开头、从第一页重来。
           // 总数正好是 PAGE_SIZE 整数倍时最后一页必然是空页，必然踩到。
           cursor: res.cursor || this.data.cursor,
@@ -479,7 +513,7 @@ module.exports = function registerPage(Page) {
       const keyword = e.detail.value
       this.setData({
         keyword: keyword,
-        visibleList: filterRecordsByKeyword(this.data.list, keyword)
+        visibleList: filterRecordsByKeyword(this.data.list, keyword, this.data.productId)
       })
     },
 

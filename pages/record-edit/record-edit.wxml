@@ -1,5 +1,9 @@
 <view class="page">
   <view wx:if="{{recordState === 'loading'}}" class="card muted" role="status">正在读取流水…</view>
+  <view wx:elif="{{recordState === 'completed'}}" class="card">
+    <view class="card-title" aria-live="polite">流水{{receiptMessage}}</view>
+    <button class="btn-primary gap-top" bindtap="leaveCompletedRecord">完成</button>
+  </view>
   <view wx:elif="{{recordState !== 'ready'}}" class="card">
     <view class="field-label">{{recordError}}</view>
     <button wx:if="{{canRetryRecord}}" class="btn-ghost" bindtap="reloadRecord">重试</button>
@@ -66,11 +70,15 @@
           <view class="money-v accent-fg">¥{{amountText}}</view>
         </view>
         <view class="kv">
-          <view class="kv-k grow">实收</view>
+          <view class="kv-k grow">{{hasPrepayAdded ? '顾客交付' : '实收'}}</view>
           <view class="money-v accent-fg">¥{{paidAmount}}</view>
         </view>
         <!-- 稿 4:213 那一档没有这行；有抵扣才出（B6 的 G1 契约：prepayUsed 为 0 时
              逐字段与改动前相同）。 -->
+        <block wx:if="{{hasPrepayAdded}}">
+          <view class="kv"><view class="kv-k grow">本单结算</view><view class="money-v">¥{{settledText}}</view></view>
+          <view class="kv"><view class="kv-k grow">转入客户预收</view><view class="money-v">¥{{prepayAddedText}}</view></view>
+        </block>
         <view class="kv" wx:if="{{hasPrepayUsed}}">
           <view class="kv-k grow">抵预收</view>
           <view class="money-v accent-fg js-prepay-used">¥{{prepayUsedText}}</view>
@@ -101,7 +109,7 @@
       class="btn-primary collect-btn js-go-collect"
       bindtap="goCollect"
       hidden="{{showSlip}}"
-    >去收款 · 欠款 ¥{{debtNowAmountText}}</button>
+    >去收款 · 客户还欠 ¥{{collectibleText}}</button>
   </view>
 
   <!-- 收款 / 期初：只有金额卡（稿 n4 4:233）。 -->
@@ -133,6 +141,11 @@
       <view class="kv-k grow">本单金额</view>
       <view class="money-v accent-fg">¥{{amountText}}</view>
     </view>
+  </view>
+
+  <view class="card money-card" wx:if="{{!editing && (isReturn || isPay) && settlementText}}">
+    <view class="kv-k">{{isReturn ? '退货去向' : '收款去向'}}</view>
+    <view class="note-body">{{settlementText}}</view>
   </view>
 
   <view class="card note-card" wx:if="{{!editing && remark}}">

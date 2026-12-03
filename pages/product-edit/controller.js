@@ -37,6 +37,7 @@ module.exports = function registerPage(Page) {
       sku: '',
       barcode: '',
       image: '',
+      imageRemovalPending: false,
       showImage: false,
       costPrice: '',
       salePrice: '',
@@ -80,6 +81,7 @@ module.exports = function registerPage(Page) {
         }
         const skus = store.getSkusByProduct(product.id)
         const blank = inventory.findBlankSku(skus, product.id)
+        this.savedImage = product.image || ''
         const margin = inventory.calcMargin(product.costPrice, product.salePrice)
         this.setData(this.withFoldSummary({
           id: product.id,
@@ -484,7 +486,7 @@ module.exports = function registerPage(Page) {
         const compressed = await productImage.compressImage(canvas, filePath)
         wx.showLoading({ title: '上传图片中', mask: true })
         const fileID = await productImage.uploadProductImage(compressed, store.getShopId())
-        this.setData({ image: fileID })
+        this.setData({ image: fileID, imageRemovalPending: false })
         wx.hideLoading()
       } catch (error) {
         wx.hideLoading()
@@ -495,16 +497,25 @@ module.exports = function registerPage(Page) {
     },
 
     async removeImage() {
-      const dlg = this.selectComponent('#confirmDialog')
-      const res = await dlg.open({
-        title: '删除图片',
-        body: '保存后将从商品上移除这张图。',
-        confirmText: '删除',
-        cancelText: '取消',
-        confirmTone: 'danger'
-      })
-      if (!res.confirm) return
-      this.setData({ image: '' })
+      if (!this.data.image || this.data.saving || this.reviewingImage) return
+      const book = store.getBookKey()
+      const image = this.data.image
+      const product = this.data.isEdit && store.getProduct(this.data.id)
+      const name = (product && product.name) || this.data.name || '这个商品'
+      this.reviewingImage = true
+      try {
+        const res = await this.selectComponent('#confirmDialog').open({
+          title: '移除「' + name + '」的图片？',
+          body: '保存商品后移除图片。商品资料、库存和流水都会保留。',
+          confirmText: '移除图片', cancelText: '保留图片', confirmTone: 'danger'
+        })
+        if (!res.confirm || book !== store.getBookKey() || image !== this.data.image) return
+        this.imageRemovalBook = book
+        if (this.savedImage == null) this.savedImage = product && product.image || ''
+        this.setData({ image: '', imageRemovalPending: !!this.savedImage })
+      } finally {
+        this.reviewingImage = false
+      }
     },
 
     onImageError() {
@@ -512,12 +523,19 @@ module.exports = function registerPage(Page) {
     },
 
     async save() {
-      if (this.data.saving) return
+      if (this.data.saving || this.reviewingImage) return
       this.setData({ saving: true })
       try {
+        const removingImage = this.data.imageRemovalPending && !this.data.image
+        if (removingImage) {
+          const live = store.getProduct(this.data.id)
+          if (store.getBookKey() !== this.imageRemovalBook || !live || live.image !== this.savedImage) {
+            throw new Error('商品图片已变化，请退出后重新核对')
+          }
+        }
         const hasSpecs = !!(this.data.colors.length || this.data.sizes.length)
         const blankProcess = hasSpecs && this.data.blankPool
-        await store.saveProduct({
+        const savedProducts = await store.saveProduct({
           id: this.data.id,
           name: this.data.name,
           sku: this.data.sku,
@@ -552,7 +570,15 @@ module.exports = function registerPage(Page) {
             }
           }) : []
         })
+        if (removingImage && store.getBookKey() !== this.imageRemovalBook) return
         await this.writeBack('names', this.data.name)
+        if (removingImage && this.showActionReceipt && store.getBookKey() === this.imageRemovalBook) {
+          this.setData({ imageRemovalPending: false })
+          const savedProduct = (savedProducts || []).find(item => item.id === this.data.id) || store.getProduct(this.data.id)
+          this.showActionReceipt('商品图片已移除', '「' + (savedProduct ? savedProduct.name : this.data.name) + '」的资料已保存。',
+            '查看商品资料', '/senior/product-detail/product-detail?id=' + encodeURIComponent(this.data.id), this.data.id)
+          return
+        }
         wx.showToast({ title: '已保存', icon: 'success' })
         navigation.returnAfterSave(this, '/pages/products/products')
       } catch (error) {

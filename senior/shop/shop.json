@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "店铺",
   "usingComponents": {
+    "action-receipt": "/senior/components/action-receipt/index",
     "page-loading": "/components/page-loading/index",
     "state-blocking": "/components/state-blocking/index",
     "confirm-dialog": "/components/confirm-dialog/index"

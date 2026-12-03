@@ -74,4 +74,4 @@
   </view>
   </block>
 </view>
-<confirm-dialog id="confirmDialog" />
+<confirm-dialog id="confirmDialog" large="{{true}}" />
